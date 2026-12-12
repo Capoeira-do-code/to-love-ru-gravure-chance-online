@@ -11,6 +11,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
 // Only builds explicitly packaged for a release channel can check GitHub.
@@ -18,6 +19,20 @@ using System.Web.Script.Serialization;
 // every open game continue to use their existing binaries and scripts.
 internal static class ClientUpdates
 {
+    internal sealed class CheckResult
+    {
+        public string Message { get; private set; }
+        public string ReadyVersion { get; private set; }
+        public bool Failed { get; private set; }
+
+        internal CheckResult(string message, string readyVersion = null, bool failed = false)
+        {
+            Message = message;
+            ReadyVersion = readyVersion;
+            Failed = failed;
+        }
+    }
+
     private sealed class Channel
     {
         public string version { get; set; }
@@ -54,6 +69,8 @@ internal static class ClientUpdates
     internal static readonly string CodeDirectory = AppDomain.CurrentDomain.BaseDirectory;
     internal static readonly string Installation = FindInstallation();
     private static readonly string releases = Path.Combine(Installation, Cache);
+    private static readonly object checkLock = new object();
+    private static Task<CheckResult> activeCheck;
     private static bool forwarded;
 
     internal static string CurrentVersion { get { return channel.version; } }
@@ -118,6 +135,8 @@ internal static class ClientUpdates
         if (bytes.Length == 0 || bytes.Length > MaxManifest) throw new InvalidDataException("Invalid update descriptor.");
         var json = new JavaScriptSerializer { MaxJsonLength = MaxManifest, RecursionLimit = 8 };
         var envelope = json.Deserialize<Envelope>(Utf8.GetString(bytes));
+        if (envelope == null || string.IsNullOrEmpty(envelope.payload) || string.IsNullOrEmpty(envelope.signature))
+            throw new InvalidDataException("Incomplete update descriptor.");
         var payload = Convert.FromBase64String(envelope.payload);
         var signature = Convert.FromBase64String(envelope.signature);
         // The trust anchor comes exclusively from the installed executable.
@@ -293,32 +312,84 @@ internal static class ClientUpdates
         }
     }
 
-    internal static string CheckForUpdate()
+    // The Settings button can join an automatic check already in progress.
+    // Only the active task is shared. A later manual check always contacts GitHub.
+    internal static Task<CheckResult> CheckForUpdateAsync()
     {
-        if (!Enabled) return null;
+        lock (checkLock)
+        {
+            if (activeCheck == null || activeCheck.IsCompleted)
+                activeCheck = Task.Run(() => CheckRelease(Installation, Download));
+            return activeCheck;
+        }
+    }
+
+    private static CheckResult CheckRelease(string installation, Action<string, Stream, int> download)
+    {
+        if (!Enabled)
+            return new CheckResult(Environment.GetEnvironmentVariable("TLR_DISABLE_UPDATES") == "1"
+                ? "Updates are disabled by TLR_DISABLE_UPDATES."
+                : "This build has no signed update channel.");
+        try
+        {
+            // Separate launcher processes can share an installation with different saves.
+            var folder = Path.GetFullPath(installation).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant();
+            using (var bytes = new MemoryStream(Utf8.GetBytes(folder)))
+            using (var gate = new Mutex(false, @"Global\TLR-Update-" + Digest(bytes)))
+            {
+                try
+                {
+                    if (!gate.WaitOne(0))
+                        return new CheckResult("Another launcher is checking for updates. Try again shortly.", failed: true);
+                }
+                catch (AbandonedMutexException) { } // We acquired the lock after a previous process exited.
+                try { return DownloadRelease(installation, download); }
+                finally { gate.ReleaseMutex(); }
+            }
+        }
+        catch (WebException error)
+        {
+            Trace.WriteLine(error);
+            if (error.Response != null) error.Response.Close();
+            return new CheckResult("Could not download from GitHub. Check your connection and try again.", failed: true);
+        }
+        catch (Exception error)
+        {
+            Trace.WriteLine(error);
+            if (error is IOException || error is UnauthorizedAccessException)
+                return new CheckResult("Could not read or save the update. Check folder permissions and free space.", failed: true);
+            return new CheckResult("Could not verify the client update. Your current version is unchanged.", failed: true);
+        }
+    }
+
+    private static CheckResult DownloadRelease(string installation, Action<string, Stream, int> download)
+    {
         byte[] descriptor;
         using (var data = new MemoryStream())
         {
-            Download(Manifest, data, MaxManifest);
+            download(Manifest, data, MaxManifest);
             descriptor = data.ToArray();
         }
         var release = Verify(descriptor);
-        if (ParseVersion(release.version) <= ParseVersion(CurrentVersion)) return null;
-        Directory.CreateDirectory(releases);
-        Regular(releases);
-        var target = Path.Combine(releases, release.version);
-        if (File.Exists(target + ".hold")) return null;
+        if (ParseVersion(release.version) <= ParseVersion(CurrentVersion))
+            return new CheckResult("Version " + CurrentVersion + " is up to date.");
+        var cache = Directory.CreateDirectory(Path.Combine(installation, Cache)).FullName;
+        Regular(cache);
+        var target = Path.Combine(cache, release.version);
+        if (File.Exists(target + ".hold"))
+            return new CheckResult("Version " + release.version + " is on hold. Use Rollback-Client.ps1 -Restore to enable it.");
         if (Directory.Exists(target))
         {
             CheckInstalled(target, release.version);
-            return release.version;
+            return new CheckResult("Version " + release.version + " is already downloaded and verified. Restart the launcher to use it.", release.version);
         }
-        var temporary = Path.Combine(releases, ".download-" + Guid.NewGuid().ToString("N"));
+        var temporary = Path.Combine(cache, ".download-" + Guid.NewGuid().ToString("N"));
         using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
             65536, FileOptions.DeleteOnClose))
         {
-            Download(Archive, stream, release.size);
-            return Stage(Installation, descriptor, stream);
+            download(Archive, stream, release.size);
+            var version = Stage(installation, descriptor, stream);
+            return new CheckResult("Version " + version + " is ready. Restart the launcher to use it.", version);
         }
     }
 

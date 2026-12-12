@@ -110,7 +110,8 @@ internal sealed class Launcher
     private readonly string project = ClientUpdates.Installation;
     private readonly string code = ClientUpdates.CodeDirectory;
     private DateTime nextUpdateCheck = DateTime.MinValue;
-    private bool checkingUpdates;
+    private Task<ClientUpdates.CheckResult> updateCheck;
+    private string readyVersion;
     private readonly Window window;
     private readonly DispatcherTimer timer;
     private readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -339,7 +340,8 @@ internal sealed class Launcher
             || clients.Any(client => client.Port% 2 != 0))
             throw new ArgumentException("Choose a different even-numbered port for each game session.");
 
-        Text("ClientVersion", "v" + ClientUpdates.CurrentVersion);
+        Text("VersionNumber", "v" + ClientUpdates.CurrentVersion);
+        Button("ClientVersion").Click += delegate { Act(() => LauncherSettings.ShowReleaseNotes(window)); };
         Button("HomeOpen").Click += delegate { Find<ScrollViewer>("HomeScroll").ScrollToHome(); };
         Button("OfflineStart").Click += (sender, eventArgs) => Act(() => Play(offline));
         Button("OnlineStart").Click += (sender, eventArgs) => Act(() => Play(online));
@@ -486,7 +488,7 @@ internal sealed class Launcher
                 .Where(message => message != null).Distinct().ToArray();
             var recoveryMessage = recoveryMessages.Length == 1 ? recoveryMessages[0] : ResourceFallback;
             var saved = LauncherSettings.Edit(window, settings, draft => draft.Write(settingsPath, json),
-                CheckRemoteServer, PrepareResources, CancelResourceDownload, () =>
+                CheckRemoteServer, CheckUpdates, PrepareResources, CancelResourceDownload, () =>
                 OpenDirectory(Directory.CreateDirectory(Path.Combine(state, "data")).FullName),
                 showResources ? 1 : tab, showResources ? recoveryMessage : ResourceStatusMessage(),
                 recoveryMessages.Length != 0, out retryLaunch);
@@ -494,7 +496,6 @@ internal sealed class Launcher
             {
                 settings = saved;
                 LoadLauncherImages();
-                Say("Settings saved. They’ll apply the next time you start a session.");
             }
         }
         finally { editSettingsOpen = false; }
@@ -566,7 +567,6 @@ internal sealed class Launcher
         detail.TextWrapping = width < 630 ? TextWrapping.Wrap : TextWrapping.NoWrap;
         detail.FontSize = width < 630 ? 12 : 13;
         Find<TextBlock>("RecoveryStatus").Visibility = width < 690 ? Visibility.Collapsed : Visibility.Visible;
-        Find<TextBlock>("ClientVersion").Visibility = width >= 820 && ClientUpdates.Enabled ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdateSession(Client client, bool busy)
@@ -1664,7 +1664,7 @@ internal sealed class Launcher
         if (included && (!revival || !stock))
             recoveryStatus = "Game files included";
         else if (Directory.Exists(recovered) && Directory.EnumerateFiles(recovered, "*", SearchOption.AllDirectories).Any())
-            recoveryStatus = !stock ? "Original APK needed for online play" : revival ? "Game files ready" : LooseResourcesImported;
+            recoveryStatus = !stock ? "" : revival ? "Game files ready" : LooseResourcesImported;
         else if (revival)
             recoveryStatus = "Revival v014 APK found";
         else if (stock)
@@ -1675,6 +1675,7 @@ internal sealed class Launcher
 
     private string ResourceStatusMessage()
     {
+        if (string.IsNullOrEmpty(recoveryStatus)) return "Game files detected.";
         return recoveryStatus == LooseResourcesImported
             ? "The imported files work online with the original APK. Revival v014 is required to set up English for the first time and to play offline."
             : recoveryStatus + ".";
@@ -1709,36 +1710,39 @@ internal sealed class Launcher
         return notice;
     }
 
-    private async void CheckUpdates()
+    private Task<ClientUpdates.CheckResult> CheckUpdates()
     {
-        if (!ClientUpdates.Enabled || checkingUpdates || DateTime.UtcNow < nextUpdateCheck) return;
-        checkingUpdates = true;
+        if (updateCheck == null || updateCheck.IsCompleted)
+            updateCheck = CheckAndReportUpdate();
+        return updateCheck;
+    }
+
+    private async Task<ClientUpdates.CheckResult> CheckAndReportUpdate()
+    {
         try
         {
-            var version = await Task.Run(() => ClientUpdates.CheckForUpdate());
-            nextUpdateCheck = DateTime.UtcNow.AddHours(6);
-            if (closing) return;
-            if (version != null)
+            var result = await ClientUpdates.CheckForUpdateAsync();
+            nextUpdateCheck = result.Failed ? DateTime.UtcNow.AddMinutes(30) : DateTime.UtcNow.AddHours(6);
+            if (!closing && result.ReadyVersion != null && readyVersion != result.ReadyVersion)
             {
-                Text("ClientVersion", "v" + version + " ready");
-                Find<TextBlock>("ClientVersion").ToolTip = "The update will open the next time you start the launcher.";
-                Say("Version " + version + " is ready for the next launch.");
+                readyVersion = result.ReadyVersion;
+                Button("ClientVersion").ToolTip = "Release notes and credits. " + result.Message;
+                Say(result.Message);
             }
-            else Find<TextBlock>("ClientVersion").ToolTip = "Checked for signed updates on GitHub.";
+            return result;
         }
         catch (Exception error)
         {
             Trace.WriteLine(error);
             nextUpdateCheck = DateTime.UtcNow.AddMinutes(30);
-            if (!closing) Find<TextBlock>("ClientVersion").ToolTip =
-                "Could not verify an update. This version remains available. Retrying in 30 minutes.";
+            return new ClientUpdates.CheckResult("Could not check for updates. Please try again.", failed: true);
         }
-        finally { checkingUpdates = false; }
     }
 
     private void UpdateControls()
     {
-        if (initialized && !closing) CheckUpdates();
+        if (initialized && !closing && ClientUpdates.Enabled && DateTime.UtcNow >= nextUpdateCheck
+                && (updateCheck == null || updateCheck.IsCompleted)) CheckUpdates();
         if (offlinePlayTime.IsRunning) SaveTime(false);
         bool enabled = initialized && !closing;
         bool canLaunch = enabled && dataJob == null;

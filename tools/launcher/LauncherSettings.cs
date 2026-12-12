@@ -219,8 +219,19 @@ internal sealed class LauncherSettings
             : "Could not connect. Check the server's HTTPS address.";
     }
 
+    internal static void ShowReleaseNotes(Window owner)
+    {
+        Window dialog;
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("ClientInfo.xaml"))
+            dialog = (Window)XamlReader.Load(stream);
+        Display.Fit(dialog);
+        dialog.Owner = owner;
+        ((TextBlock)dialog.FindName("InstalledVersion")).Text = "Installed  v" + ClientUpdates.CurrentVersion;
+        dialog.ShowDialog();
+    }
+
     public static LauncherSettings Edit(Window owner, LauncherSettings current, Action<LauncherSettings> save,
-        Func<LauncherSettings, Task<string>> checkRemote,
+        Func<LauncherSettings, Task<string>> checkRemote, Func<Task<ClientUpdates.CheckResult>> checkUpdates,
         Func<string, string, Action<ResourceTransfer>, Task<string>> resourcesAction,
         Action cancelDownload, Action openData, int tab, string resourceMessage, bool canRetryLaunch, out bool retryLaunch)
     {
@@ -229,6 +240,28 @@ internal sealed class LauncherSettings
             dialog = (Window)XamlReader.Load(stream);
         Display.Fit(dialog);
         dialog.Owner = owner;
+
+        var version = (Button)dialog.FindName("SettingsVersion");
+        version.Content = "v" + ClientUpdates.CurrentVersion;
+        version.Click += delegate { ShowReleaseNotes(dialog); };
+        var updates = (Button)dialog.FindName("CheckUpdates");
+        var updateStatus = (TextBlock)dialog.FindName("UpdateStatus");
+        updates.Click += async delegate
+        {
+            if (!updates.IsEnabled) return;
+            updates.IsEnabled = false;
+            updateStatus.SetResourceReference(TextBlock.ForegroundProperty, "UiSecondary");
+            updateStatus.Text = "Checking for updates…";
+            updateStatus.Visibility = Visibility.Visible;
+            var report = await checkUpdates();
+            if (!dialog.IsVisible) return;
+            updates.IsEnabled = true;
+            updateStatus.SetResourceReference(TextBlock.ForegroundProperty,
+                report.Failed ? "UiDanger" : report.ReadyVersion != null ? "UiOk" : "UiText");
+            updateStatus.Text = report.Message;
+            var peer = UIElementAutomationPeer.FromElement(updateStatus) ?? UIElementAutomationPeer.CreatePeerForElement(updateStatus);
+            if (peer != null) peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        };
 
         var local = (RadioButton)dialog.FindName("LocalConnection");
         var remote = (RadioButton)dialog.FindName("RemoteConnection");

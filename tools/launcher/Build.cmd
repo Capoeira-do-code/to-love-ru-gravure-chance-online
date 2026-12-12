@@ -41,6 +41,7 @@ if not exist "%framework%\csc.exe" (
     /resource:"%~dp0GameClose.xaml",GameClose.xaml /resource:"%~dp0GameDocument.xaml",GameDocument.xaml ^
     /resource:"%~dp0OfflineProfile.xaml",OfflineProfile.xaml "%~dp0OfflineProfile.cs" ^
     /resource:"%~dp0Launcher.xaml",Launcher.xaml /resource:"%~dp0LauncherSettings.xaml",LauncherSettings.xaml ^
+    /resource:"%~dp0ClientInfo.xaml",ClientInfo.xaml ^
     /resource:"%~dp0GravureChanceLogo.png",GravureChanceLogo.png ^
     /resource:"%~dp0Twilight.png",Twilight.png ^
     /resource:"%~dp0Meguro.jpg",Meguro.jpg /resource:"%~dp0ToLoveRu.png",ToLoveRu.png ^

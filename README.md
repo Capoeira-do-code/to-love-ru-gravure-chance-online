@@ -60,7 +60,11 @@ Leave **Files → Download URL** blank to use the default source. The launcher c
 
 ## Updates
 
-Open the original **To Love Ru.exe** each time. It checks for signed updates and applies them on the next launch. To return to an earlier version, close the game and run `.\Rollback-Client.ps1` from Windows PowerShell in the installation folder. Use `.\Rollback-Client.ps1 -Restore` to re-enable it. [Updates and rollback](Client-Updates.md) leave your saves intact.
+Open the original **To Love Ru.exe** each time. It checks for signed updates and applies them on the next launch.
+
+Starting with **v1.0.3**, choose **Settings → Check for updates** to check manually. Click the version number in the launcher to open **Release notes** and **Credits**.
+
+To return to an earlier version, close the game and run `.\Rollback-Client.ps1` from Windows PowerShell in the installation folder. Use `.\Rollback-Client.ps1 -Restore` to re-enable the update. [Updates and rollback](Client-Updates.md) leave your saves intact.
 
 ## Build from source
 
@@ -75,3 +79,9 @@ Copy-Item -LiteralPath '.\To Love Ru.exe' -Destination '.\Jugar To Love Ru.exe'
 Source builds use the same game data and have automatic client updates disabled. The second executable is a shortcut for starting a game directly. This repository contains the Windows client and shared gameplay libraries. Server deployment and the Windows administration app are maintained separately.
 
 For the download tests, run `py -3 -B -m unittest discover -s tests -p test_launcher_download.py` with 64-bit Python 3.11 or later. Run `.\tests\test_client_updates_windows.ps1` to check package signing, version switching and rollback with a temporary key.
+
+## Credits
+
+- **Made by Capoeira do code**, who led the project and made the key decisions.
+- **aza (@azadonut on Discord)** provided the English APK.
+- **ChatGPT (OpenAI)** handled technical development.

@@ -196,31 +196,43 @@
             </TabItem>
         </TabControl>
         <Border Grid.Row="2" Padding="24,14" BorderBrush="{DynamicResource UiBorder}" BorderThickness="0,1,0,0" Background="{DynamicResource UiSide}">
-            <DockPanel>
-                <Button x:Name="SaveSettings" DockPanel.Dock="Right" IsDefault="True" Style="{StaticResource UiPrimaryButton}" Margin="8,0,0,0">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE74E;" VerticalAlignment="Center" FontWeight="Normal" Margin="0,0,8,0"/>
-                        <AccessText Text="_Save"/>
-                    </StackPanel>
-                </Button>
-                <Button DockPanel.Dock="Right" Content="Cancel" IsCancel="True" Style="{StaticResource UiQuietButton}"/>
-                <Grid Margin="0,0,12,0">
-                    <TextBlock x:Name="SettingsError" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource UiDanger}"
-                               FontSize="13" AutomationProperties.LiveSetting="Assertive"/>
-                    <TextBlock Text="Gameplay changes apply to your next session." VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource UiMuted}" FontSize="12">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Text,ElementName=SettingsError}" Value="">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </Grid>
-            </DockPanel>
+            <StackPanel>
+                <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" Foreground="{DynamicResource UiSecondary}"
+                           Margin="0,0,0,12" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                <DockPanel>
+                    <Button x:Name="SaveSettings" DockPanel.Dock="Right" IsDefault="True" Style="{StaticResource UiPrimaryButton}" Margin="8,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE74E;" VerticalAlignment="Center" FontWeight="Normal" Margin="0,0,8,0"/>
+                            <AccessText Text="_Save"/>
+                        </StackPanel>
+                    </Button>
+                    <Button DockPanel.Dock="Right" Content="Cancel" IsCancel="True" Style="{StaticResource UiQuietButton}"/>
+                    <Button x:Name="CheckUpdates" DockPanel.Dock="Left" Style="{StaticResource UiButton}"
+                            AutomationProperties.Name="Check for updates" ToolTip="Check for a signed Windows client update">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE895;" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource UiAccent}" FontWeight="Normal" Margin="0,0,9,0"/>
+                            <AccessText Text="Check for _updates"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="SettingsVersion" HorizontalAlignment="Left" Style="{StaticResource UiQuietButton}"
+                            Foreground="{DynamicResource UiAccent}" Margin="4,0,0,0" Padding="9,4"
+                            ToolTip="Release notes and credits" AutomationProperties.Name="Release notes and credits"/>
+                </DockPanel>
+                <TextBlock x:Name="SettingsError" TextWrapping="Wrap" Foreground="{DynamicResource UiDanger}"
+                           FontSize="13" AutomationProperties.LiveSetting="Assertive">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Margin" Value="0,10,0,0"/>
+                            <Style.Triggers>
+                                <Trigger Property="Text" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </StackPanel>
         </Border>
     </Grid>
 </Window>
