@@ -1,0 +1,15 @@
+*.exe
+*.apk
+*.zip
+*.pfx
+*.p12
+*.key
+*.pem
+.env
+__pycache__/
+/runtime/
+/resources/
+/.client-releases/
+/state/
+/dist/
+/.venv/

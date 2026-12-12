@@ -1,0 +1,237 @@
+:root {
+  color-scheme: dark;
+  --bg: #101116;
+  --surface: #191a22;
+  --line: #30313d;
+  --ink: #f6f6fa;
+  --muted: #a4a6bb;
+  --accent: #ffafc9;
+  --onaccent: #331623;
+  --selected: #392532;
+  --danger: #ff8d9a;
+  --r: 13px;
+  --inner: 8px;
+  color: var(--ink);
+  background: var(--bg);
+  font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+:root.studio {
+  color-scheme: light;
+  --bg: #f4f5f9;
+  --surface: #fff;
+  --line: #dfe1ea;
+  --ink: #1c2034;
+  --muted: #63697e;
+  --accent: #5844cb;
+  --onaccent: #fff;
+  --selected: #edeaff;
+  --danger: #bd3048;
+  --r: 9px;
+  --inner: 6px;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+
+.player {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  width: min(100%, 92rem);
+  height: 100vh;
+  height: 100dvh;
+  min-height: 16rem;
+  margin: 0 auto;
+  padding: 0;
+}
+.player:fullscreen {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  background: var(--bg);
+}
+
+.toolbar, .controls, .volume, dialog form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.toolbar, .volume, .notice, dialog {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: 0 6px 24px #07091426, 0 2px 6px #07091415;
+}
+.toolbar {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 2;
+  width: max-content;
+  max-width: 100%;
+  transform: translate(-50%, -100%);
+  transition: transform 140ms ease-out 200ms;
+  justify-content: center;
+  border-top: 0;
+  border-radius: 0 0 var(--r) var(--r);
+  padding: 7px 10px;
+}
+.toolbar::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 9px;
+}
+.toolbar:hover, .toolbar.pinned, .toolbar:has(:focus-visible), .toolbar.touch-open {
+  transition-delay: 0ms;
+  transform: translate(-50%, 0);
+}
+.toolbar:not(:hover, .pinned, .touch-open, :has(:focus-visible)) { box-shadow: none; }
+.controls { justify-content: center; flex-wrap: wrap; }
+.controls button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: clamp(35px, 12vw, 38px);
+  height: 38px;
+  min-height: 0;
+  border-color: transparent;
+}
+.controls svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+#pin { margin-right: 9px; }
+#pin::after {
+  content: "";
+  position: absolute;
+  height: 19px;
+  width: 1px;
+  right: -9px;
+  background: var(--line);
+}
+#pin[aria-pressed=false] svg { transform: rotate(35deg); }
+#stop:hover:enabled { color: var(--danger); }
+#sound[aria-pressed=true] .muted, #sound[aria-pressed=false] .audible { display: none; }
+.volume {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  max-width: calc(100vw - 16px);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  pointer-events: none;
+}
+.volume::before { content: ""; position: absolute; inset: -10px 0 100%; }
+.sound-controls:hover .volume, .sound-controls:has(:focus-visible) .volume {
+  opacity: 1;
+  pointer-events: auto;
+}
+#volume { width: 146px; height: 26px; accent-color: var(--accent); cursor: pointer; margin: 0; }
+#level { min-width: 42px; text-align: right; }
+
+button {
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--inner);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover:enabled { background: var(--line); }
+button[aria-pressed=true], button[aria-pressed=true]:hover {
+  color: var(--accent);
+  background: var(--selected);
+}
+button.primary { background: var(--accent); color: var(--onaccent); border-color: var(--accent); }
+button.primary:hover { background: var(--accent); filter: brightness(1.08); }
+button.danger { color: var(--danger); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:disabled { opacity: .46; cursor: default; }
+.screen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+#game {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  touch-action: none;
+}
+#game:focus-visible { outline-offset: -3px; }
+.waiting {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 16px;
+  width: min(100%, 35rem);
+  max-height: 100%;
+  overflow: auto;
+  padding: clamp(12px, 4vw, 32px);
+  text-align: center;
+}
+h2 {
+  margin: 0;
+  font-size: clamp(21px, 4vw, 26px);
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+.waiting p, dialog p { margin: 5px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+progress { width: min(160px, 60%); height: 7px; accent-color: var(--accent); }
+.notice {
+  position: absolute;
+  z-index: 1;
+  top: 60px;
+  right: clamp(8px, 2.4vw, 32px);
+  max-width: min(calc(100% - 16px), 24rem);
+  margin: 0;
+  padding: 12px 16px;
+}
+dialog { padding: 24px; width: min(408px, 92vw); }
+dialog form { justify-content: end; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
+dialog::backdrop { background: #0709149c; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .toolbar::after { height: 14px; }
+  .controls button { width: clamp(36px, 11vw, 44px); height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toolbar { transition: none; }
+  progress { appearance: none; background: var(--accent); border: 0; border-radius: 8px; }
+  progress::-webkit-progress-bar { background: var(--accent); }
+  progress::-moz-progress-bar { background: var(--accent); }
+}

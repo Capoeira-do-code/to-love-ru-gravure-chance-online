@@ -1,0 +1,56 @@
+[
+  {
+    "file": "co01_nsr.bum",
+    "url": "https://web.archive.org/web/20210409095038id_/http://www.xele.org/BumViewer/Assets/TLRDGC/co/co01/co01_nsr.bum",
+    "bytes": 1214952,
+    "sha256": "7f1fa57de99c68aa55cd866889f76113dda8933dfbf50b013b146c0594c4b8ed"
+  },
+  {
+    "file": "ch02.bum",
+    "url": "https://web.archive.org/web/20210409082650id_/http://www.xele.org/BumViewer/Assets/TLRDGC/ch/ch02/ch02.bum",
+    "bytes": 683216,
+    "sha256": "28ba1dd71438e33435c6c4cf74cd124dd5563127acf80230f2eaed699e26dfd1"
+  },
+  {
+    "file": "bg02_gs00.bum",
+    "url": "https://web.archive.org/web/20200820205959id_/http://www.xele.org/BumViewer/Assets/TLRDGC/bg/bg02/bg02_gs00.bum",
+    "bytes": 366852,
+    "sha256": "6d5afb22700537fd640a9786b98bb99fd34859416129a7dd61ba7a104f6322fe"
+  },
+  {
+    "file": "tex_co01_cos_01.png",
+    "url": "https://web.archive.org/web/20210409095056id_/http://www.xele.org/BumViewer/Assets/TLRDGC/co/co01/tex_co01_cos_01",
+    "bytes": 156365,
+    "sha256": "a31ad9459fb3985dd1650215ebfd1a587c84e34db36028a0b212ea12f9af7625"
+  },
+  {
+    "file": "tex_co01_skin_01.png",
+    "url": "https://web.archive.org/web/20210409095115id_/http://www.xele.org/BumViewer/Assets/TLRDGC/co/co01/tex_co01_skin_01",
+    "bytes": 54848,
+    "sha256": "e360cf88191074eaa308387b8272e2be6c95ff54df1a8ece40f1aff6c30f1d47"
+  },
+  {
+    "file": "tex_ch02_face_01.png",
+    "url": "https://web.archive.org/web/20210409082829id_/http://www.xele.org/BumViewer/Assets/TLRDGC/ch/ch02/tex_ch02_face_01",
+    "bytes": 149844,
+    "sha256": "d6974abefb45fdf58b105c715f66ccf75509bb8fac282cdb459b01d726f7288c"
+  },
+  {
+    "file": "tex_ch02_hair_01.png",
+    "url": "https://web.archive.org/web/20210409082824id_/http://www.xele.org/BumViewer/Assets/TLRDGC/ch/ch02/tex_ch02_hair_01",
+    "bytes": 143257,
+    "sha256": "070e073a5871b089a2795678db714319931b0a94cd030b0ecdaf962e0f663b0e"
+  },
+  {
+    "file": "ch01_cut00.bum",
+    "url": "https://web.archive.org/web/20210409082648id_/http://www.xele.org/BumViewer/Assets/TLRDGC/ch/ch01/ch01_cut00.bum",
+    "bytes": 4140,
+    "sha256": "ffd0904dc4e0552dec1153adef152ad1c702f0f3a62d79c34642d0f50134169b"
+  },
+  {
+    "file": "co_ch01_cut00.bum",
+    "url": "https://web.archive.org/web/20210409082650id_/http://www.xele.org/BumViewer/Assets/TLRDGC/ch/ch01/co_ch01_cut00.bum",
+    "bytes": 21048,
+    "sha256": "e040415d4bc4822f024e1d13344033c33fb1f76aad68c489cc57600adabc4f88"
+  }
+]

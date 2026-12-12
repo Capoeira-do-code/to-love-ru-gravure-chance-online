@@ -1,0 +1,79 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Share photo card" Width="560" Height="830" MinWidth="420" MinHeight="360"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" FontSize="14"
+        Background="{DynamicResource UiBackground}" Foreground="{DynamicResource UiText}" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display" xml:lang="en-US">
+    <Window.Resources>
+        <Style x:Key="ActionIcon" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="Margin" Value="0,1,8,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="24,18">
+            <TextBlock DockPanel.Dock="Right" x:Name="Dimensions" VerticalAlignment="Center"
+                       Foreground="{DynamicResource UiMuted}" FontSize="13" Typography.NumeralAlignment="Tabular"/>
+            <Button DockPanel.Dock="Right" x:Name="SaveGallery" Style="{StaticResource UiQuietButton}" FontSize="12"
+                    Visibility="Collapsed" IsEnabled="False" AutomationProperties.Name="Retry gallery export"
+                    ToolTip="Save this in-game card to Player Club. Your gallery privacy settings apply." Content="Try again"/>
+            <TextBlock DockPanel.Dock="Right" x:Name="GalleryState" AutomationProperties.LiveSetting="Polite"
+                       VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource UiMuted}"/>
+            <TextBlock Text="Photo card" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </DockPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+            <Grid Margin="18,16,18,22" MaxWidth="414">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.15*"/>
+                    <ColumnDefinition Width="1.44*"/>
+                    <ColumnDefinition Width="1*"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="CopyImage" Margin="0,0,4,0"
+                        Padding="2,4" MinHeight="38" AutomationProperties.Name="Copy image"
+                        AutomationProperties.AcceleratorKey="Ctrl+C" ToolTip="Copy image to paste into a chat (Ctrl+C)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8C8;" Style="{StaticResource ActionIcon}"/>
+                        <AccessText Text="_Copy image"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SaveDesktop" Grid.Column="1" Margin="4,0" Padding="2,4" MinHeight="38"
+                        AutomationProperties.Name="Save to Desktop" AutomationProperties.AcceleratorKey="Ctrl+S"
+                        ToolTip="Save a new PNG to the Desktop (Ctrl+S)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE896;" Style="{StaticResource ActionIcon}"/>
+                        <AccessText Text="_Save to Desktop"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="Share" Style="{StaticResource UiPrimaryButton}" Grid.Column="2" Margin="4,0,0,0" Padding="2,4" MinHeight="38"
+                        AutomationProperties.Name="Share" ToolTip="Choose an app in Windows. If unavailable, the image is copied instead.">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE72D;" Style="{StaticResource ActionIcon}"/>
+                        <AccessText Text="S_hare…"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+            <Border BorderBrush="{DynamicResource UiBorder}" Background="{DynamicResource UiSide}" BorderThickness="0,1,0,0" Padding="20,14">
+              <DockPanel>
+                <Button x:Name="Close" DockPanel.Dock="Right" IsCancel="True" MinWidth="74"
+                        Content="Close" ToolTip="Close (Esc)" Style="{StaticResource UiButton}"/>
+                <Button x:Name="ViewGallery" DockPanel.Dock="Right" Visibility="Collapsed" Margin="0,0,8,0" Style="{StaticResource UiQuietButton}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8B9;" Style="{StaticResource ActionIcon}"/>
+                        <AccessText Text="View _gallery"/>
+                    </StackPanel>
+                </Button>
+                <TextBlock x:Name="Status" Text="Copy or save the full-size image." FontSize="13"
+                           Foreground="{DynamicResource UiMuted}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="4,0,8,0"
+                           AutomationProperties.LiveSetting="Polite"/>
+              </DockPanel>
+            </Border>
+        </StackPanel>
+        <Border Style="{StaticResource UiPanelBorder}" Background="{DynamicResource UiField}" Margin="24,0" Padding="24">
+            <Image x:Name="Preview" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                   AutomationProperties.Name="Full photo card preview"/>
+        </Border>
+    </DockPanel>
+</Window>

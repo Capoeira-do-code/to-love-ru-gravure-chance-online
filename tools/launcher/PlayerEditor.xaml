@@ -1,0 +1,63 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Player progress" Width="560" Height="625" MinWidth="490" MinHeight="460"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" FontSize="14"
+        Background="{DynamicResource UiBackground}" Foreground="{DynamicResource UiText}" UseLayoutRounding="True">
+    <Window.Resources>
+        <Style TargetType="TextBox" BasedOn="{StaticResource UiTextBox}">
+            <Setter Property="Margin" Value="0,6,0,0" />
+        </Style>
+        <Style TargetType="CheckBox" BasedOn="{StaticResource UiSwitch}"/>
+        <Style TargetType="Button" BasedOn="{StaticResource UiButton}"/>
+    </Window.Resources>
+    <DockPanel Margin="24">
+        <TextBlock x:Name="TitleText" DockPanel.Dock="Top" Text="Player progress" FontSize="27" FontWeight="SemiBold" Margin="0,0,0,16"/>
+        <DockPanel DockPanel.Dock="Bottom" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1" Margin="0,16,0,0">
+            <Button x:Name="Apply" Content="Save changes" Style="{StaticResource UiPrimaryButton}"
+                    DockPanel.Dock="Right" FontWeight="SemiBold" Margin="8,0,0,0" />
+            <Button IsCancel="True" DockPanel.Dock="Right" Content="Cancel" />
+            <TextBlock x:Name="Error" TextWrapping="Wrap" Foreground="{DynamicResource UiDanger}" Margin="0,0,12,0"
+                       VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
+        <ScrollViewer KeyboardNavigation.TabNavigation="Local" TabIndex="0" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <ComboBox x:Name="Profiles" DisplayMemberPath="Label" MinHeight="38" VerticalContentAlignment="Center"
+                          AutomationProperties.Name="Account" Margin="0,0,0,16" />
+                <UniformGrid x:Name="Identity" Columns="2" Margin="0,0,0,16">
+                    <StackPanel Margin="0,0,8,0">
+                        <TextBlock Text="Name" />
+                        <TextBox x:Name="PlayerName" AutomationProperties.Name="Name"/>
+                    </StackPanel>
+                    <StackPanel Margin="8,0,0,0">
+                        <TextBlock Text="Gems" />
+                        <TextBox x:Name="Gems" AutomationProperties.Name="Gems"/>
+                    </StackPanel>
+                </UniformGrid>
+                <UniformGrid Columns="2">
+                    <StackPanel Margin="0,0,8,0">
+                        <TextBlock x:Name="ExperienceLabel" Text="Quest experience" />
+                        <TextBox x:Name="Experience" AutomationProperties.Name="Quest experience" />
+                    </StackPanel>
+                    <StackPanel Margin="8,0,0,0">
+                        <TextBlock Text="Tutorial step (0–7)" />
+                        <TextBox x:Name="Tutorial" AutomationProperties.Name="Tutorial step" />
+                    </StackPanel>
+                </UniformGrid>
+                <Border Background="{DynamicResource UiPanel}" CornerRadius="{DynamicResource UiRadius}" Padding="16,12" Margin="0,16,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Advance progress" FontWeight="SemiBold" FontSize="16" />
+                        <TextBlock Text="These actions change the server save permanently." Foreground="{DynamicResource UiMuted}"
+                                   Margin="0,4,0,6" TextWrapping="Wrap" />
+                        <CheckBox x:Name="skipTutorial" Content="Complete the tutorial" />
+                        <CheckBox x:Name="unlockQuests" Content="Unlock quest stages" />
+                        <CheckBox x:Name="skipGameplay" Content="Skip battles and mark stages as cleared" />
+                    </StackPanel>
+                </Border>
+                <StackPanel x:Name="Access" Margin="0,16,0,0">
+                    <TextBlock Text="Server access" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,5" />
+                    <CheckBox x:Name="Admin" Content="Administrator · can edit all players and advance progress" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

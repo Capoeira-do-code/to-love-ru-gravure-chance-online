@@ -1,0 +1,5 @@
+*.dll binary
+*.bin binary
+*.png binary
+*.jpg binary
+*.ico binary

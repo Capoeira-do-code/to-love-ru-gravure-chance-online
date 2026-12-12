@@ -1,2 +1,77 @@
-# to-love-ru-gravure-chance-online
-Online ( And Offline ) project of the mobile came To Love Ru: Gravure Chance that shut down in 2018
+# To Love Ru: Gravure Chance for Windows
+
+Play the story in English, build a team of photo cards and clear timed puzzle battles. This unofficial Windows client runs the Android game in a desktop window. You can play offline with a local save or join a compatible community server.
+
+**[Download the Windows client](https://github.com/Capoeira-do-code/to-love-ru-gravure-chance-online/releases/latest/download/ToLoveRu-client.zip)** · [Release notes](https://github.com/Capoeira-do-code/to-love-ru-gravure-chance-online/releases/latest) · [Game files](#game-files) · [Build from source](#build-from-source)
+
+![Windows launcher with Play online, Play offline and Player Club shortcuts](docs/screenshots/launcher.png)
+
+## First launch
+
+Use **64-bit Windows on an x64 PC** with hardware virtualization enabled, .NET Framework 4.8 and the Microsoft Edge WebView2 Runtime. Allow several GB of free space. The launcher checks for Python and the Android Emulator and downloads missing components during setup.
+
+1. Extract the **entire ZIP** to a folder you can write to, such as `Games\To Love Ru` in your home folder.
+2. Open **To Love Ru.exe**. Keep your internet connection active during the first setup, even for offline play.
+3. Choose **Play offline** to start a local game. The first launch can take several minutes while the launcher prepares the files and starts Android.
+
+To play **online**, open **Settings → Connection → Remote server**. Enter the HTTPS address supplied by your server operator, select **Test connection**, save and choose **Play online**. This distribution comes without a preset game server. The GitHub download address is for files only.
+
+**Saves stay separate.** Offline progress lives on this PC. Online progress belongs to your account on the selected server. Switching modes does not transfer cards, items or story progress.
+
+## From story to battle
+
+Read the prologue, choose a leader and a friend, then match tiles before time runs out. **Settings → Gameplay → Play in English** controls the game language. For online play, choose the language used by your server.
+
+| Story | Team selection | Puzzle battle |
+| :---: | :---: | :---: |
+| ![English prologue in the Sainan shopping district](docs/screenshots/story.png) | ![Stage one team with a leader, a friend and total HP](docs/screenshots/team.png) | ![Timed puzzle board with colored tiles and two enemies](docs/screenshots/battle.png) |
+
+| Control | Action |
+| --- | --- |
+| Left click or drag | Tap a button or move a tile |
+| Mouse wheel | Scroll a list |
+| Right drag up or down | Zoom in or out in the camera |
+| F10 | Focus the game toolbar |
+| F11 | Toggle full screen |
+
+Move the pointer to the top center of the game window to show the toolbar. Use **Stop** to end a session cleanly. If the screen stutters or stays black, try **Settings → Display → Graphics → Compatibility** and restart the game.
+
+## Player Club
+
+Open **Profile** from the launcher or select your name or rank during a game. **Edit offline profile → Collection** shows your local collection. Sign in through the game on a compatible server to use the online features below.
+
+| Coin Shop | Marketplace |
+| :---: | :---: |
+| ![Coin Shop with upgrade materials, energy and camera items](docs/screenshots/shop.png) | ![Marketplace listings with sellers, quantities and unit prices](docs/screenshots/marketplace.png) |
+| Spend game coins on items from the server's catalog. | Browse offers or list spare items for other players. |
+| **Gacha** | **Groups** |
+| ![Gacha draws with costs, ticket exchanges and drop rates](docs/screenshots/gacha.png) | ![A group post with an item from a member's collection](docs/screenshots/groups.png) |
+| Check **Drop rates** and the cost before a draw. | Share photos, poses and items with group members. |
+
+The screenshots use test profiles in the light **Studio** and dark **Sakura** themes. Your balances, event listings and available features depend on your save and server.
+
+## Game files
+
+Leave **Files → Download URL** blank to use the default source. The launcher checks existing files first and fetches missing parts from [Game data v1](https://github.com/Capoeira-do-code/to-love-ru-gravure-chance-online/releases/tag/resources-v1). Both packages together use about 564 MiB of download traffic, plus any missing runtime components. The launcher verifies each part and the assembled packages against the [SHA-256 index](tools/resource-packs.json).
+
+- **Interrupted download?** Open **Files** and click **Download** again. The launcher reuses verified parts.
+- **Already have the game?** Choose **Import APK** or **Import folder** for the original 1.11.2 and Revival v014 packages.
+- **Installing from another PC?** Copy all 15 numbered parts into `resources\v1` under the folder containing **To Love Ru.exe**. Keep the filenames unchanged.
+
+## Updates
+
+Open the original **To Love Ru.exe** each time. It checks for signed updates and applies them on the next launch. To return to an earlier version, close the game and run `.\Rollback-Client.ps1` from Windows PowerShell in the installation folder. Use `.\Rollback-Client.ps1 -Restore` to re-enable it. [Updates and rollback](Client-Updates.md) leave your saves intact.
+
+## Build from source
+
+From the repository root in Windows PowerShell, run the following commands with .NET Framework 4.8 installed.
+
+```powershell
+.\tools\launcher\Build.cmd
+Copy-Item -LiteralPath '.\To Love Ru.exe' -Destination '.\Jugar To Love Ru.exe'
+& '.\To Love Ru.exe'
+```
+
+Source builds use the same game data and have automatic client updates disabled. The second executable is a shortcut for starting a game directly. This repository contains the Windows client and shared gameplay libraries. Server deployment and the Windows administration app are maintained separately.
+
+For the download tests, run `py -3 -B -m unittest discover -s tests -p test_launcher_download.py` with 64-bit Python 3.11 or later. Run `.\tests\test_client_updates_windows.ps1` to check package signing, version switching and rollback with a temporary key.

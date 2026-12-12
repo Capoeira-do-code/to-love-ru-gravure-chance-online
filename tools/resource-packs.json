@@ -1,0 +1,89 @@
+{
+  "gravure-chance-1.11.2.apk": {
+    "sha256": "8b499ebece74b5224eddc4a2ab28a298e414e1418e105cc29d313fa91cfe9c42",
+    "size": 67529719,
+    "parts": [
+      {
+        "file": "gravure-chance-1.11.2.pak.001",
+        "size": 40202230,
+        "sha256": "bf29e48d9bd21b9d274b0c6f288864533167d05844b00a237893023e3fc9446a"
+      },
+      {
+        "file": "gravure-chance-1.11.2.pak.002",
+        "size": 23535642,
+        "sha256": "09c98c5db3699b3155ab3bc08ad57937d6c5997e07552d7d4555d7bfecb084e2"
+      }
+    ]
+  },
+  "tologra-revival-v014.apk": {
+    "sha256": "0a28603191d9aee0208bf1273a6d9cb8f3aec082d573f476cc99c6b93a01926d",
+    "size": 531688420,
+    "parts": [
+      {
+        "file": "tologra-revival-v014.pak.001",
+        "size": 40032920,
+        "sha256": "8064fcd99dad9809219552af8cb452e4129f597c89758201ea38613bd844aa90"
+      },
+      {
+        "file": "tologra-revival-v014.pak.002",
+        "size": 40095956,
+        "sha256": "7f83987f51564c9fe98bdc934fd0126a07368c3df402844deaecaa9ac40fe136"
+      },
+      {
+        "file": "tologra-revival-v014.pak.003",
+        "size": 41478567,
+        "sha256": "0433e86c614be9cf4a2b0be1304364298cfe121d3b00fafe4ffd5d3e7b5bf7e3"
+      },
+      {
+        "file": "tologra-revival-v014.pak.004",
+        "size": 41951563,
+        "sha256": "2855dc3500715b659e5e1a9f730f9f3f51bd1cd9dee81b8e63c70a3058929708"
+      },
+      {
+        "file": "tologra-revival-v014.pak.005",
+        "size": 41955654,
+        "sha256": "99177576b029dc66061bbebef489c1384271456d99e3043d05ffb66391531ca6"
+      },
+      {
+        "file": "tologra-revival-v014.pak.006",
+        "size": 41955673,
+        "sha256": "301580c403b1cf67e8cb00d5249cc6b33e9d90450c61bfac51d45e3d5303addd"
+      },
+      {
+        "file": "tologra-revival-v014.pak.007",
+        "size": 41955481,
+        "sha256": "e6c27c8eb378a8e6e1aae694df0f82f24777ac27e7b527d0a4009eabb8e802be"
+      },
+      {
+        "file": "tologra-revival-v014.pak.008",
+        "size": 41950798,
+        "sha256": "b9c51515c19e74a7ae47d69867ed02e3d2139ece1b586c301575a9a90058a7a3"
+      },
+      {
+        "file": "tologra-revival-v014.pak.009",
+        "size": 41955512,
+        "sha256": "8c9c9417899e90bdaaa307ef23cb76cf606c0a5513058890109ed41452d46a73"
+      },
+      {
+        "file": "tologra-revival-v014.pak.010",
+        "size": 41947892,
+        "sha256": "b7e64c31b2cb93f40a37810b666dfd605752f0d4c44adacecba2efaccff8c9ea"
+      },
+      {
+        "file": "tologra-revival-v014.pak.011",
+        "size": 41949877,
+        "sha256": "027c78ee17bfaa93f98465ea996295d425ef87ec69790bf2ca982b018d1fda5c"
+      },
+      {
+        "file": "tologra-revival-v014.pak.012",
+        "size": 41954974,
+        "sha256": "25ca28ecbab78439629fa55e4a53ed19f8eb1db8705989eba8354f32a4ddc304"
+      },
+      {
+        "file": "tologra-revival-v014.pak.013",
+        "size": 28139567,
+        "sha256": "ba2fc903cc385dcd12c2b03d9ea58f3b3190661bb52fe3ffcea59f41319bbd17"
+      }
+    ]
+  }
+}

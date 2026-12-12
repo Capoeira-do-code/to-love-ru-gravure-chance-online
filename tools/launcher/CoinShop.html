@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en" data-theme="sakura">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coin Shop</title>
+<style>
+:root {
+  color-scheme:dark;
+  --bg:#101116; --panel:#191a22; --field:#111219; --hover:#24252f; --soft:#272833;
+  --line:#30313d; --ink:#f6f6fa; --muted:#a4a6bb; --scroll:#68697a;
+  --accent:#ffafc9; --on-accent:#331623; --gold:#ffd284; --good:#6bdfb9; --danger:#ff8d9a;
+  --radius:13px; --corner:8px;
+  color:var(--ink); background:var(--bg);
+  font:13px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+:root[data-theme=studio] {
+  color-scheme:light;
+  --bg:#f4f5f9; --panel:#fff; --field:#fafbfe; --hover:#f2f3f8; --soft:#eaebf2;
+  --line:#dfe1ea; --ink:#1c2034; --muted:#63697e; --scroll:#969bb0;
+  --accent:#5844cb; --on-accent:#fff; --gold:#9c5e05; --good:#087b60; --danger:#bd3048;
+  --radius:9px; --corner:6px;
+}
+* { box-sizing:border-box; scrollbar-width:thin; scrollbar-color:var(--scroll) transparent }
+[hidden] { display:none !important }
+body { margin:0; height:100vh; display:flex; flex-direction:column; overflow:hidden }
+button,input,select { font:inherit; color:inherit; min-width:0 }
+button,select { cursor:pointer; padding:0 12px; font-weight:550; min-height:36px }
+button,input,select,.search { background:var(--panel); border:1px solid var(--line); border-radius:var(--corner) }
+button:enabled:hover,select:enabled:hover { background-color:var(--hover); border-color:var(--muted) }
+button:enabled:active { background-color:var(--soft) }
+button:disabled,select:disabled,input:disabled { opacity:.48; cursor:default }
+button:focus-visible,input:focus-visible,select:focus-visible,.search:focus-within { outline:2px solid var(--accent); outline-offset:2px }
+header,.row,.search,.step,.wallet,.price,#gems,#layout,.line,.quantity { display:flex; align-items:center; gap:8px }
+header { padding:20px 22px 18px; gap:12px }
+h1,h2 { font-family:"Segoe UI Variable Display","Segoe UI",sans-serif; font-weight:700; letter-spacing:-.03em; line-height:1.24; margin:0 }
+h1 { font-size:28px }
+#mode { padding-left:12px; border-left:1px solid var(--line); color:var(--muted); font-size:11px; font-weight:600 }
+.wallet,.price,#price,#total { color:var(--gold); font-weight:650 }
+.wallet { margin-left:auto; font-size:15px }
+.coin { width:20px; height:20px; display:inline-block; flex:none; background:center/contain no-repeat var(--coin); vertical-align:middle }
+.coin:empty:not(.loaded) { width:14px; height:14px; border-radius:100%; border:3px double currentColor }
+#gems img { width:20px; height:20px }
+#close,#refresh,#layout button { width:36px; padding:0; display:grid; place-items:center; color:var(--muted) }
+#close { border-color:transparent; background:transparent }
+main { min-height:0; flex:1; display:grid; grid-template-columns:minmax(0,1fr) clamp(278px,32%,344px); padding:0 22px 20px; gap:18px }
+section { min-width:0; min-height:0; display:flex; flex-direction:column }
+.tools { padding:0 2px 14px }
+.search,select { height:36px; font-size:13px }
+.search { flex:1; min-width:90px; padding:0 10px; color:var(--muted) }
+.search input { padding:5px 0; flex:1; color:var(--ink); border:none; outline:none; background:transparent }
+.search input::placeholder { color:var(--muted) }
+select { padding:0 9px }
+#layout { background:var(--field); border-radius:var(--corner); border:1px solid var(--line); gap:0; padding:2px }
+#layout button { min-height:30px; width:32px; border:none; border-radius:calc(var(--corner) - 2px); background:transparent }
+#layout button[aria-pressed=true] { color:var(--ink); background:var(--soft) }
+#scroll { overflow:auto; overscroll-behavior:contain; min-height:0; flex:1; padding:2px }
+#results { font-size:12px; color:var(--muted); margin:0 0 8px }
+#grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(148px,1fr)); gap:14px }
+.tile {
+  position:relative; display:grid; grid-template-rows:82px auto auto 1fr; align-items:center;
+  gap:4px; padding:16px 10px 18px; border-radius:var(--radius);
+  background:radial-gradient(ellipse at 50% 25%,hsla(var(--hue),80%,63%,.11),transparent 46%),var(--panel);
+}
+.tile[aria-pressed=true] { border-color:var(--accent) }
+.tile[aria-pressed=true]:before {
+  content:""; position:absolute; right:14px; top:12px; width:5px; height:10px;
+  border:solid var(--accent); border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+.art { display:grid; place-items:center; min-height:0 }
+.tile .art { width:72px; height:72px; justify-self:center }
+.art img { object-fit:contain; width:100%; height:100% }
+.art span { font-size:22px; color:var(--muted) }
+.name { font-size:14px; font-weight:650; line-height:1.25; overflow-wrap:anywhere; align-self:start }
+.price { grid-row:4; font-size:14px; gap:4px; justify-content:center; margin-top:7px; align-self:end }
+.owned { grid-row:3; color:var(--muted); font-weight:400; overflow-wrap:anywhere }
+.tile:disabled { opacity:.7 }
+#grid.list { grid-template-columns:repeat(auto-fill,minmax(min(100%,302px),1fr)); gap:12px }
+.list .tile { grid-template-columns:46px minmax(0,1fr) auto; grid-template-rows:auto auto; gap:1px 12px; padding:19px 14px; text-align:left; background-image:none }
+.list .tile[aria-pressed=true]:before { display:none }
+.list .tile .price { justify-content:flex-end }
+[data-theme=studio] .tile { box-shadow:0 2px 6px #292a420a }
+.list .tile .art { grid-area:1/1/3/2; width:46px; height:46px }
+.list .tile .name { grid-area:1/2; align-self:end }
+.list .tile .owned { grid-area:2/2; align-self:start }
+.list .tile .price { grid-area:1/3/3/4; align-self:center; margin:0 }
+aside { min-height:0; overflow:auto; align-self:start; max-height:100%; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:20px; margin-top:77px }
+aside:has(#detail[hidden]):has(#status:empty) { visibility:hidden }
+.preview { display:grid; grid-template-columns:76px minmax(0,1fr); gap:2px 12px; margin-bottom:16px }
+#art { grid-row:span 2; width:76px; height:76px }
+h2 { font-size:18px; overflow-wrap:anywhere; align-self:end }
+#number { color:var(--muted) }
+.line,.quantity { justify-content:space-between; margin:18px 0; color:var(--muted) }
+.line b { color:var(--ink); font-size:14px; font-weight:600 }
+.quantity label { color:var(--ink); font-weight:600 }
+.step { gap:6px; flex:1; min-width:0; max-width:192px }
+.step button { min-width:34px; padding:0 8px; font-size:18px; font-weight:400 }
+.step #max { font-size:13px; font-weight:600 }
+#qty { background:var(--field); text-align:center; height:36px; flex:1; font-weight:600 }
+.summary { border-top:1px solid var(--line) }
+#buy,#cancel { width:100%; font-size:13px; font-weight:600; overflow-wrap:anywhere }
+#buy { background:var(--accent); border-color:transparent; color:var(--on-accent) }
+#buy:hover:enabled { filter:brightness(1.09) }
+#buy:active:enabled { filter:brightness(.93) }
+#cancel { margin-top:8px }
+#status { font-size:13px; text-align:center; color:var(--muted); margin:10px 0 0; overflow-wrap:anywhere }
+#status:empty { display:none }
+#status.error { color:var(--danger) }
+#empty { padding:35px 8px; text-align:center; color:var(--muted) }
+@media(max-width:900px) {
+  header { padding:12px 14px }
+  main { padding:0 12px 12px; gap:10px; grid-template-columns:minmax(0,1fr) 260px }
+  aside { padding:14px }
+  #grid { grid-template-columns:repeat(auto-fill,minmax(128px,1fr)); gap:8px }
+  .row { flex-wrap:wrap }
+  .search { flex-basis:100% }
+  select { flex:1 }
+  .step button { min-width:28px }
+  .quantity { flex-wrap:wrap }
+  .step { max-width:174px }
+}
+@media(max-width:680px) {
+  h1 { font-size:22px }
+  #mode { display:none }
+  #grid { grid-template-columns:1fr }
+  .list .tile { padding:8px; gap:1px 4px }
+  .list .tile[aria-pressed=true]:before { display:none }
+  .row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px }
+  .search { grid-column:1/-1 }
+  #refresh { justify-self:end }
+  #layout { margin-right:auto }
+  select { padding:0 3px; font-size:12px }
+  .quantity { gap:4px }
+  .step { max-width:none }
+  .step button { padding:0 5px }
+  #qty { min-width:48px }
+  aside { margin-top:0 }
+}
+@media(max-height:520px) {
+  header { padding-block:8px }
+  .tools { padding-bottom:6px }
+  aside { margin-top:0; padding:10px }
+  .preview { margin-bottom:4px; grid-template-columns:52px 1fr }
+  #art { height:52px; width:52px }
+  h2 { font-size:16px }
+  .line,.quantity { margin:8px 0 }
+}
+</style>
+</head>
+<body>
+<header><h1>Coin Shop</h1><span id="mode"></span>
+<div class="wallet" title="Coins"><span class="coin" aria-hidden="true"></span><span id="balance">…</span></div>
+<button id="gems" hidden><img alt="" hidden>Gem Shop</button>
+<button id="close" title="Close (Esc)" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 20 20" width="20" height="20" stroke="currentColor" stroke-width="1.6"><path d="M4 4l12 12M4 16 16 4"/></svg></button></header>
+<main>
+<section>
+<div class="tools"><div class="row"><label class="search"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M12 12L18 18"/></svg>
+<input type="search" id="search" aria-label="Search items" placeholder="Find an item or ID" maxlength="80"></label>
+<select id="filters" aria-label="Filter by item category"><option>All items</option></select>
+<select id="sort" aria-label="Sort items"><option value="default">Shop order</option><option value="name">Name A–Z</option><option value="owned">Fewest owned</option><option value="cheap">Lowest price</option><option value="expensive">Highest price</option></select>
+<div id="layout" role="group" aria-label="Catalog layout">
+ <button id="tiles" aria-label="Grid view" aria-pressed="true" title="Grid view"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.25"><rect x="1" y="1" width="5.5" height="5.5" rx="1"/><rect x="9.5" y="1" width="5.5" height="5.5" rx="1"/><rect x="1" y="9.5" width="5.5" height="5.5" rx="1"/><rect x="9.5" y="9.5" width="5.5" height="5.5" rx="1"/></svg></button>
+ <button id="rows" aria-label="List view" aria-pressed="false" title="List view"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.25"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg></button>
+</div>
+<button id="refresh" title="Refresh items" aria-label="Refresh"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v6h-6m6 0a8 8 0 1 0-1 5"/></svg></button></div></div>
+<div id="scroll"><div id="results" role="status">Loading items…</div><div id="grid"></div><p id="empty" hidden></p></div>
+</section>
+<aside>
+<div id="detail" hidden><div class="preview"><div class="art" id="art"></div><h2 id="title"></h2><span id="number"></span></div>
+<div class="line"><span>Owned</span><b id="owned"></b></div>
+<div class="line" id="unit"><span>Price per item</span><b id="price"></b></div>
+<div class="quantity"><label for="qty">Quantity</label>
+<div class="step"><button id="minus" aria-label="Decrease quantity">−</button><input id="qty" value="1" inputmode="numeric" maxlength="9"><button id="plus" aria-label="Increase quantity">+</button><button id="max">Max</button></div></div>
+<div class="summary"><div class="line"><span id="sumLabel">Total</span><b id="total"></b></div>
+<div class="line"><span id="leftLabel">Coins left</span><b id="left"></b></div></div>
+<button id="buy" disabled>Buy</button><button id="cancel" hidden>Cancel</button></div>
+<div id="status" role="status" aria-live="polite"></div>
+</aside>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), num=value=>value.toLocaleString('en-US');
+const host=window.chrome.webview;
+const icons={}, groups=['All items','Points & coins','Eggs','Skill seeds','Miracle balls','Energy','Taiyaki','Photo gear','Tickets','Film','Gifts'];
+let rows=[],shown=[],offline=false,coins=0,current=null,filter=0,busy=false,confirming=false,enabled=false;
+function group(id){return id===4005||id===4014?8:id===7004?1:Math.min(10,Math.floor(id/1000)+1)}
+function node(tag,cls,text){const n=document.createElement(tag); n.className=cls; if(text!=null)n.textContent=text; return n}
+function artwork(box,id){
+ box.replaceChildren();
+ if(icons[id]){const img=node('img','');img.alt='';img.src=icons[id];box.append(img)}
+ else box.append(node('span','','✦'));
+}
+function say(text,error=false){$('status').classList.toggle('error',error);$('status').textContent=text||''}
+function controls(){
+ const locked=busy||confirming;
+ for(const id of ['refresh','search','sort','filters','gems','close'])$(id).disabled=(id==='close'?busy&&confirming:locked);
+ for(const el of document.querySelectorAll('#grid button'))el.disabled=locked;
+ const q=$('qty'), n=Number(q.value), r=current;
+ if(!r)return;
+ const room=999999999-r.count, max=offline?room:Math.min(room,Math.floor(coins/r.price));
+ const valid=enabled&&/^[1-9]\d{0,8}$/.test(q.value)&&n<=max;
+ q.disabled=locked||!max;
+ $('plus').disabled=locked||!max||n>=max;
+ $('minus').disabled=locked||!max||n<=1;
+ $('max').disabled=locked||!max;
+ $('total').textContent=valid?(offline?num(n):num(n*r.price)+' coins'):'—';
+ $('left').textContent=valid?num(offline?r.count+n:coins-n*r.price):'—';
+ $('buy').disabled=busy||!valid;
+ $('buy').textContent=busy?'Updating…':!room?'Inventory full':!max?'Not enough coins':!valid?'Check quantity':
+  confirming?(offline?'Confirm addition':'Confirm purchase'):(offline?'Add to inventory':'Review purchase');
+ $('cancel').hidden=!confirming||busy;
+}
+function choose(row,reset=true){
+ current=row; confirming=false; $('detail').hidden=!row;
+ if(reset){$('qty').value='1';say('')}
+ for(const el of $('grid').children)el.setAttribute('aria-pressed',String(!!row&&el.dataset.id==row.id));
+ if(row){
+  artwork($('art'),row.id);$('title').textContent=row.name;$('number').textContent=groups[group(row.id)]+'  ·  #'+row.id;
+  $('owned').textContent=num(row.count);$('unit').hidden=offline;$('price').textContent=num(row.price)+' coins';
+  $('sumLabel').textContent=offline?'Adding':'Total';$('leftLabel').textContent=offline?'New quantity':'Coins left';
+ }
+ controls()
+}
+function render(reset=true){
+ const needle=$('search').value.toLowerCase().trim(),sort=$('sort').value;
+ shown=rows.filter(r=>(!filter||filter===group(r.id))&&(r.name.toLowerCase().includes(needle)||String(r.id).includes(needle.replace(/^#/,''))));
+ if(sort==='name')shown.sort((a,b)=>a.name.localeCompare(b.name));
+ if(sort==='owned')shown.sort((a,b)=>a.count-b.count);
+ if(sort==='cheap'||sort==='expensive')shown.sort((a,b)=>(a.price-b.price)*(sort==='cheap'?1:-1));
+ const list=$('grid');list.replaceChildren();
+ for(const r of shown){
+  const btn=node('button','tile');btn.dataset.id=r.id;
+  btn.style.setProperty('--hue', [352,213,137,39,274][(r.id-1)%5] || 338);
+  const art=node('div','art');artwork(art,r.id);btn.append(art,node('span','name',r.name));
+  if(!offline){const price=node('span','price');price.append(node('span',icons[1]?'coin loaded':'coin'),document.createTextNode(num(r.price)));price.setAttribute('aria-label',num(r.price)+' coins');btn.append(price)}
+  btn.append(node('span','owned',num(r.count)+' owned'));btn.onclick=()=>choose(r);
+  list.append(btn);
+ }
+ $('empty').hidden=!!shown.length;
+ $('empty').textContent=!enabled?'The server has closed the Coin Shop.':!rows.length?'No items on sale.':'No matches. Try another name or ID.';
+ $('results').textContent=num(shown.length)+(shown.length===1?' item':' items')+(offline?' · Free in offline mode':'');
+ if(reset)$('scroll').scrollTop=0;
+ choose(shown.find(r=>current&&r.id===current.id)||shown[0]||null);
+}
+function categories(){
+ const options=new Set(rows.map(r=>group(r.id)));options.add(0);if(!options.has(filter))filter=0;
+ $('filters').replaceChildren();
+ groups.forEach((g,i)=>{if(options.has(i))$('filters').add(new Option(g,String(i)))});
+ $('filters').value=String(filter);
+}
+let customLayout=false;
+function setLayout(list,custom=true){
+ customLayout=custom;
+ $('grid').classList.toggle('list',list);
+ $('tiles').setAttribute('aria-pressed',String(!list));
+ $('rows').setAttribute('aria-pressed',String(list));
+ $('scroll').scrollTop=0;
+}
+$('filters').onchange=()=>{filter=Number($('filters').value);render()};
+$('tiles').onclick=()=>setLayout(false);
+$('rows').onclick=()=>setLayout(true);
+$('gems').onclick=()=>host.postMessage({action:'gems'});
+function send(action){
+ if(busy)return;
+ busy=true;controls();say(action==='buy'?'Updating inventory…':'');
+ host.postMessage(action==='buy'?{action,id:current.id,quantity:Number($('qty').value)}:{action});
+}
+host.addEventListener('message',e=>{
+ const m=e.data;if(m.theme){document.documentElement.dataset.theme=m.theme;if(!customLayout)setLayout(m.theme==='studio',false);return}if(m.warning){say(m.warning,true);return}
+ busy=false;confirming=false;
+ if(m.error){if(!rows.length)$('results').textContent='Shop unavailable';say(m.error,true);controls();return}
+ Object.assign(icons,m.icons);offline=m.offline;enabled=m.enabled;coins=m.balance;rows=m.offers;
+ if(icons[1]){
+  document.documentElement.style.setProperty('--coin','url("'+icons[1]+'")');
+  document.querySelector('.wallet .coin').classList.add('loaded');
+ }
+ $('gems').hidden=offline;
+ if(icons[5]){const gem=$('gems').querySelector('img');gem.src=icons[5];gem.hidden=false}
+ $('balance').textContent=num(coins);$('mode').dataset.online=String(!offline);$('mode').textContent=offline?'OFFLINE':'ONLINE';
+ $('max').textContent=offline?'1,000':'Max';
+ for(const option of $('sort').options)if(['cheap','expensive'].includes(option.value))option.hidden=offline;
+ categories();render(false);say(m.notice);
+});
+$('search').oninput=()=>render();$('sort').onchange=()=>render();
+$('close').onclick=()=>host.postMessage({action:'close'});$('refresh').onclick=()=>send('load');
+$('qty').oninput=()=>{say('');controls()};
+function step(dir){const q=$('qty');q.value=Math.max(1,(Number(q.value)||0)+dir);controls()}
+$('minus').onclick=()=>step(-1);$('plus').onclick=()=>step(1);
+$('max').onclick=()=>{$('qty').value=Math.min(999999999-current.count,offline?1000:Math.floor(coins/current.price));controls()};
+$('buy').onclick=()=>{if(confirming)send('buy');else{confirming=true;controls();say(num(Number($('qty').value))+' × '+current.name)}};
+$('cancel').onclick=()=>{confirming=false;say('');controls()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();if(!busy&&confirming)$('cancel').click();else $('close').click()}});
+setLayout(document.documentElement.dataset.theme==='studio',false);
+send('load')
+</script>
+</body></html>

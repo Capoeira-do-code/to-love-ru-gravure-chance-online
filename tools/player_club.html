@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>To Love Ru · Player Club</title>
+<link rel="stylesheet" href="/club/style.css">
+</head>
+<body>
+<header>
+  <button id="navtoggle" aria-controls="nav" aria-expanded="false" aria-label="Menu">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18 M3 12h18 M3 19h18"/></svg>
+  </button>
+  <button id="brand" aria-label="Player Club home">
+    <img alt="To Love Ru" src="/club/logo.png">
+  </button>
+  <span id="counts"></span>
+  <div id="funds"></div>
+  <button id="appearance" aria-label="Change theme"></button>
+  <button id="account"></button>
+  <button id="exit" aria-label="Close" hidden>×</button>
+</header>
+<div id="shell">
+<div id="shade" hidden></div>
+<nav id="nav" aria-label="Club"></nav>
+<main id="main" tabindex="-1"><div class="loading">Opening the club…</div></main>
+</div>
+<dialog id="dialog" aria-labelledby="modalHeading"><div id="modal"></div></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script src="/club/app.js"></script>
+</body></html>
