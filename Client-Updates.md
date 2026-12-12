@@ -33,7 +33,9 @@ $password = Read-Host 'Signing password' -AsSecureString
 .\New-ClientRelease.ps1 -Version 1.0.2 -Repository 'owner/client' -SigningKey $key -Password $password -OutputDirectory "$HOME\TLR-1.0.2"
 ```
 
-The optional `-ServerUrl` sets the HTTPS game server for new profiles. The optional `-ResourceBaseUrl` sets a download folder. For numbered parts use an HTTPS directory ending in `/resources/v1/` or a GitHub Release ending in `/releases/download/resources-v1/`. The built-in source is the [game data release](https://github.com/Capoeira-do-code/to-love-ru-gravure-chance-online/releases/tag/resources-v1). Existing player preferences take precedence.
+Use `-ServerUrl` to override the default HTTPS game server, `https://toloveru.fitnessapp.win/`. New profiles and older automatic saves without a server pick up this default. The launcher keeps existing custom addresses, CA certificates and saved **On this PC** selections.
+
+The optional `-ResourceBaseUrl` sets a download folder. For numbered parts use an HTTPS directory ending in `/resources/v1/` or a GitHub Release ending in `/releases/download/resources-v1/`. The built-in source is the [game data release](https://github.com/Capoeira-do-code/to-love-ru-gravure-chance-online/releases/tag/resources-v1). Existing player preferences take precedence.
 
 3. Attach **ToLoveRu-client.zip** and **ToLoveRu-client.json** to the same GitHub Release and mark it **Latest**. Keep the filenames unchanged. Leave the data release available under its original tag. The build script creates local files only. Never publish your PFX or password.
 4. For subsequent updates, increase the version and repeat steps 2 and 3. Switching signing keys or repositories requires a new trusted installation.

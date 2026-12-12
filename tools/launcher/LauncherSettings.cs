@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -45,15 +46,18 @@ internal sealed class LauncherSettings
         SeasonalEvents = true;
     }
 
+    private void SetDefaultServer(bool selectRemote)
+    {
+        RemoteAddress = string.IsNullOrEmpty(ClientUpdates.ServerUrl)
+            ? "https://toloveru.fitnessapp.win/" : ClientUpdates.ServerUrl;
+        RemoteAddress = RemoteOrigin(RemoteEndpoint());
+        UseRemoteServer = selectRemote;
+    }
+
     internal static LauncherSettings Defaults()
     {
         var defaults = new LauncherSettings();
-        if (!string.IsNullOrEmpty(ClientUpdates.ServerUrl))
-        {
-            defaults.RemoteAddress = ClientUpdates.ServerUrl;
-            defaults.RemoteAddress = RemoteOrigin(defaults.RemoteEndpoint());
-            defaults.UseRemoteServer = true;
-        }
+        defaults.SetDefaultServer(true);
         if (!string.IsNullOrEmpty(ClientUpdates.ResourceBaseUrl))
         {
             defaults.ResourceBaseUrl = ClientUpdates.ResourceBaseUrl;
@@ -67,9 +71,18 @@ internal sealed class LauncherSettings
     public static LauncherSettings Read(string path, JavaScriptSerializer json)
     {
         if (!File.Exists(path)) return Defaults();
-        var stored = json.Deserialize<LauncherSettings>(File.ReadAllText(path));
-        if (stored == null)
+        var saved = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
+        if (saved == null)
             throw new InvalidDataException("The saved settings file is empty.");
+        var stored = json.ConvertToType<LauncherSettings>(saved);
+        if (string.IsNullOrWhiteSpace(stored.RemoteAddress) && string.IsNullOrWhiteSpace(stored.RemoteCaPath))
+        {
+            // Older automatic saves wrote false and a null address. Saving the
+            // Connection dialog wrote a string, even when "On this PC" was selected.
+            bool unconfigured = !saved.ContainsKey("UseRemoteServer") ||
+                (saved.ContainsKey("RemoteAddress") && stored.RemoteAddress == null);
+            stored.SetDefaultServer(stored.UseRemoteServer || unconfigured);
+        }
         return stored;
     }
 

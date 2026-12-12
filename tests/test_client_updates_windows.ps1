@@ -24,12 +24,12 @@ try {
         $options = @{
             Version = $v
             Repository = 'example-client/qa-releases'
-            ServerUrl = 'https://game.example.test'
             ResourceBaseUrl = 'https://assets.example.test/resources/v1'
             SigningKey = $key
             Password = $password
             OutputDirectory = Join-Path $work $v
         }
+        if ($v -eq '1.0.1') { $options.ServerUrl = 'https://game.example.test' }
         & (Join-Path $root 'New-ClientRelease.ps1') @options
     }
 } finally {
@@ -93,6 +93,39 @@ try {
     Assert-Rejected { $stageUpdate.Invoke($null, @($install, $descriptor, $zip)) } 'already been installed'
 } finally { $zip.Dispose() }
 $null = $check.Invoke($null, @($sealed, '1.0.2'))
+$updated = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $sealed 'To Love Ru.exe')))
+$readUpdated = $updated.GetType('LauncherSettings',$true).GetMethod('Read',$flags)
+[string]$profile = Join-Path $work 'updated-settings.json'
+$community = 'https://toloveru.fitnessapp.win/'
+$fresh = $readUpdated.Invoke($null, @($profile, $json))
+if (!$fresh.UseRemoteServer -or $fresh.RemoteEndpoint().AbsoluteUri -cne $community -or $fresh.RemoteCaPath) {
+    throw 'Missing default community server on a clean installation.'
+}
+$startOffline = $updated.GetType('Launcher',$true).GetMethod('StartOffline',$flags)
+if (!$startOffline.Invoke($null, @($true,$false,$fresh.UseRemoteServer,$false))) {
+    throw 'The default server must not override -PlayOffline.'
+}
+foreach ($legacy in '{"GameVolume":32}', '{"UseRemoteServer":false,"RemoteAddress":null,"RemoteCaPath":null,"GameVolume":32}') {
+    [IO.File]::WriteAllText($profile, $legacy)
+    $migrated = $readUpdated.Invoke($null, @($profile, $json))
+    if (!$migrated.UseRemoteServer -or $migrated.RemoteEndpoint().AbsoluteUri -cne $community -or
+        $migrated.GameVolume -ne 32 -or [IO.File]::ReadAllText($profile) -cne $legacy) {
+        throw 'A profile with no previous server must pick up the default without overwriting settings.'
+    }
+}
+foreach ($saved in '{"UseRemoteServer":false,"RemoteAddress":""}', '{"UseRemoteServer":false,"RemoteAddress":"https://custom.example.test"}') {
+    [IO.File]::WriteAllText($profile, $saved)
+    if ($readUpdated.Invoke($null, @($profile, $json)).UseRemoteServer) { throw 'Local server selection was lost.' }
+}
+[IO.File]::WriteAllText($profile, '{"UseRemoteServer":true,"RemoteAddress":"https://custom.example.test:8443","RemoteCaPath":"custom.pem"}')
+$custom = $readUpdated.Invoke($null, @($profile, $json))
+if (!$custom.UseRemoteServer -or $custom.RemoteAddress -cne 'https://custom.example.test:8443' -or
+    $custom.RemoteCaPath -cne 'custom.pem') { throw 'Custom server settings were lost.' }
+[IO.File]::WriteAllText($profile, '{"UseRemoteServer":false,"RemoteAddress":null,"RemoteCaPath":"custom.pem"}')
+$pinned = $readUpdated.Invoke($null, @($profile, $json))
+if ($pinned.UseRemoteServer -or $pinned.RemoteAddress -or $pinned.RemoteCaPath -cne 'custom.pem') {
+    throw 'A private server certificate must never be attached to a public default.'
+}
 $state = Join-Path $work 'mock-state'
 $resolved = & (Join-Path $sealed 'Start-Local.ps1') -ResolveStateRoot -StateRoot $state
 if ($resolved -ne $state) { throw 'Versioned client resolved a different state root.' }

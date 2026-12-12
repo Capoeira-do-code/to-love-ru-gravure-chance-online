@@ -12,9 +12,9 @@ Use **64-bit Windows on an x64 PC** with hardware virtualization enabled, .NET F
 
 1. Extract the **entire ZIP** to a folder you can write to, such as `Games\To Love Ru` in your home folder.
 2. Open **To Love Ru.exe**. Keep your internet connection active during the first setup, even for offline play.
-3. Choose **Play offline** to start a local game. The first launch can take several minutes while the launcher prepares the files and starts Android.
+3. Choose **Play online** to join the [community server](https://toloveru.fitnessapp.win/) or **Play offline** to start a local game. The first launch can take several minutes while the launcher prepares the files and starts Android.
 
-To play **online**, open **Settings → Connection → Remote server**. Enter the HTTPS address supplied by your server operator, select **Test connection**, save and choose **Play online**. This distribution comes without a preset game server. The GitHub download address is for files only.
+New installations use `https://toloveru.fitnessapp.win/` for online play. If your previous installation uses **On this PC**, open **Settings → Connection → Remote server** to switch. Check the address, select **Test connection** and save. You can also enter the HTTPS address of another compatible server here. The **Files** download URL is separate.
 
 **Saves stay separate.** Offline progress lives on this PC. Online progress belongs to your account on the selected server. Switching modes does not transfer cards, items or story progress.
 
