@@ -52,11 +52,13 @@ The screenshots use test profiles in the light **Studio** and dark **Sakura** th
 
 ## Game files
 
-Leave **Files → Download URL** blank to use the default source. The launcher checks existing files first and fetches missing parts from [Game data v1](https://github.com/Capoeira-do-code/to-love-ru-gravure-chance-online/releases/tag/resources-v1). Both packages together use about 564 MiB of download traffic, plus any missing runtime components. The launcher verifies each part and the assembled packages against the [SHA-256 index](tools/resource-packs.json).
+Leave **Files → Download URL** blank to use GitHub. Version 1.0.4 downloads [prebuilt game files](https://github.com/Capoeira-do-code/to-love-ru-gravure-chance-online/releases/tag/v1.0.4) and the APK needed for your mode from [Game data v1](https://github.com/Capoeira-do-code/to-love-ru-gravure-chance-online/releases/tag/resources-v1). A fresh English setup uses about 576 MiB online or 580 MiB offline, plus any missing Python and Android components. The launcher verifies the downloads against the [startup index](tools/startup-packs.json) and [APK index](tools/resource-packs.json). If the new parts are unavailable, it can still prepare the files locally using Revival.
+
+Online play can install 742 game files directly. Offline play extracts the same files from Revival, which also lets you switch to online play without downloading them again. Your device, settings and saves stay on your PC.
 
 - **Interrupted download?** Open **Files** and click **Download** again. The launcher reuses verified parts.
 - **Already have the game?** Choose **Import APK** or **Import folder** for the original 1.11.2 and Revival v014 packages.
-- **Installing from another PC?** Copy all 15 numbered parts into `resources\v1` under the folder containing **To Love Ru.exe**. Keep the filenames unchanged.
+- **Installing from another PC?** Put the 15 original APK parts in `resources\v1` and the four `tlr-104-english.pak.*` parts in `resources\startup-104` under the folder containing **To Love Ru.exe**. The twelve `tlr-104-assets.pak.*` parts are optional when you already have Revival. Keep the filenames unchanged.
 
 ## Updates
 
@@ -78,7 +80,7 @@ Copy-Item -LiteralPath '.\To Love Ru.exe' -Destination '.\Jugar To Love Ru.exe'
 
 Source builds use the same game data and have automatic client updates disabled. The second executable is a shortcut for starting a game directly. This repository contains the Windows client and shared gameplay libraries. Server deployment and the Windows administration app are maintained separately.
 
-For the download tests, run `py -3 -B -m unittest discover -s tests -p test_launcher_download.py` with 64-bit Python 3.11 or later. Run `.\tests\test_client_updates_windows.ps1` to check package signing, version switching and rollback with a temporary key.
+With 64-bit Python 3.11 or later, run `py -3 -B -m unittest discover -s tests -p test_startup_packs.py` and `py -3 -B -m unittest discover -s tests -p test_launcher_download.py` to test downloads and recovery. Run `.\tests\test_batch_assets_windows.ps1` to test Android transfers and `.\tests\test_client_updates_windows.ps1` to check signing, version switching and rollback with a temporary key.
 
 ## Credits
 

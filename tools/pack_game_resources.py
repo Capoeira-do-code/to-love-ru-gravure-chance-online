@@ -10,11 +10,10 @@ from prepare_game_resources import PACKAGES, PROJECT, matches
 CHUNK = 40 * 1024 * 1024
 
 
-def build(project: Path, sources: dict, packages=PACKAGES, chunk_size: int = CHUNK):
+def pack_parts(folder: Path, sources: dict, packages, chunk_size: int = CHUNK):
     for package in packages:
         if not matches(sources[package.key], package):
             raise ValueError(f"Expected the verified {package.name}")
-    folder = project / "resources" / "v1"
     folder.mkdir(parents=True, exist_ok=True)
     index = {}
     for package in packages:
@@ -35,6 +34,11 @@ def build(project: Path, sources: dict, packages=PACKAGES, chunk_size: int = CHU
                 parts.append(dict(file=filename, size=len(packed), sha256=hashlib.sha256(packed).hexdigest()))
                 print(filename, len(packed), flush=True)
         index[package.name] = dict(sha256=package.sha256, size=package.size, parts=parts)
+    return index
+
+
+def build(project: Path, sources: dict, packages=PACKAGES, chunk_size: int = CHUNK):
+    index = pack_parts(project / "resources" / "v1", sources, packages, chunk_size)
     (project / "tools").mkdir(exist_ok=True)
     (project / "tools" / "resource-packs.json").write_text(
         json.dumps(index, indent=2) + "\n", encoding="utf-8", newline="\n")

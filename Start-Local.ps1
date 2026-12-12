@@ -253,7 +253,8 @@ try {
         exit $LASTEXITCODE
     }
     function Resolve-GamePackages([string]$PythonExecutable, [switch]$NeedStock, [switch]$NeedRevival,
-            [switch]$PreferRecoveredAssets, [switch]$RevivalImportOnly) {
+            [switch]$PreferRecoveredAssets, [switch]$RevivalImportOnly,
+            [switch]$StartupEnglish, [switch]$StartupOnline) {
         $resourceArgs = @('-X', 'utf8', '-B', (Join-Path $project 'tools\prepare_game_resources.py'), '--state-root', $state)
         if ($ResourceBaseUrl) { $resourceArgs += @('--resource-base-url', $ResourceBaseUrl) }
         if ($OutputUtf8) { $resourceArgs += '--report-progress' }
@@ -270,6 +271,8 @@ try {
             if ($ApkPath -and ($Offline -or $OfflineProfileAction)) { $resourceArgs += @('--revival-apk', $ApkPath) }
         }
         if ($PreferRecoveredAssets) { $resourceArgs += '--prefer-recovered-assets' }
+        if ($StartupEnglish) { $resourceArgs += '--startup-english' }
+        if ($StartupOnline) { $resourceArgs += '--startup-online' }
         $result = & $PythonExecutable @resourceArgs
         if ($LASTEXITCODE -ne 0 -or -not $result) {
             if ($StopFile -and [IO.File]::Exists($StopFile)) { return [pscustomobject]@{ cancelled = $true } }
@@ -369,7 +372,8 @@ try {
         $python = & $pythonInstaller -StateRoot $state -SkipServerDependencies:($manualResourceImport -or $PrepareServerDataOnly)
         if (Test-ResourcePreparationCancelled) { return }
         $prepared = Resolve-GamePackages $python -NeedStock:(-not ($manualResourceImport -or $PrepareServerDataOnly)) `
-            -NeedRevival:(-not $manualResourceImport) -RevivalImportOnly:($manualResourceImport -and $PrepareServerDataOnly)
+            -NeedRevival:(-not $manualResourceImport) -RevivalImportOnly:($manualResourceImport -and $PrepareServerDataOnly) `
+            -StartupEnglish:($PrepareDataOnly -and -not $manualResourceImport -and -not $ApkPath)
         if (Test-ResourcePreparationCancelled -WorkerCancelled:([bool]$prepared.cancelled)) { return }
         if ($PrepareServerDataOnly) {
             if (-not $prepared.revival) { throw 'Could not find the verified Revival v014 APK.' }
@@ -691,8 +695,14 @@ try {
 
     $preferRecoveredAssets = $ClientOnly -and -not $RecoveredAssetsRoot -and
         (-not $English -or (Test-ConnectedEnglishPrepared))
+    # Keep manual APK imports, servers and existing English installations independent of the optional downloads.
+    $startupOnline = $ClientOnly -and -not ($RecoveredAssetsRoot -or $ApkPath)
+    $startupEnglish = $English -and -not $ApkPath -and (
+        ($startupOnline -and -not $preferRecoveredAssets) -or
+        ($Offline -and (-not [IO.File]::Exists($englishCatalog) -or
+            -not [IO.File]::Exists((Join-Path $state 'localization\offline-catalog\v24\cache-v2\english\libktsys.so')))))
     $packages = Resolve-GamePackages $python -NeedRevival -NeedStock:(-not ($Offline -or $ServerOnly)) `
-        -PreferRecoveredAssets:$preferRecoveredAssets
+        -PreferRecoveredAssets:$preferRecoveredAssets -StartupEnglish:$startupEnglish -StartupOnline:$startupOnline
     if ($packages.cancelled) { return }
     $revivalApk = $packages.revival
     if (-not $ServerOnly) { $ApkPath = if ($Offline) { $revivalApk } else { $packages.stock } }
@@ -714,7 +724,13 @@ try {
     if ($ClientOnly -and $GuestSlot) { Confirm-GuestSlot $CertificateDir }
     $offlineAssetsPrepared = $false
     $offlinePrepared = $false
+    $preparedRoot = $packages.resourceRoot
     if ($Offline) {
+        # A fresh Offline installation already needs Revival. Extract its pinned
+        # resources before checking the prebuilt catalog so it can be reused now.
+        if ($needsRecovery -and -not [IO.Directory]::Exists((Join-Path $state 'data\recovered-assets'))) {
+            $preparedRoot = Initialize-RecoveredData $python
+        }
         $cacheArgs = @('-B', (Join-Path $project 'tools\offline_launch_cache.py'), '--state-root', $state)
         if ($needsRecovery) { $cacheArgs += '--check-resources' }
         if ($English) { $cacheArgs += '--english' }
@@ -729,7 +745,7 @@ try {
     $serverEnglishPrepared = $ServerOnly -and $English -and (Test-ServerEnglishPrepared)
     if ($serverEnglishPrepared) { Write-Host 'Reused the verified English server catalog.' }
     if ($needsRecovery -and -not ($offlineAssetsPrepared -or $serverEnglishPrepared)) {
-        $preparedRoot = if ($packages.resourceRoot) { $packages.resourceRoot } else { Initialize-RecoveredData $python }
+        if (-not $preparedRoot) { $preparedRoot = Initialize-RecoveredData $python }
         if (-not $Offline -and -not $RecoveredAssetsRoot) { $RecoveredAssetsRoot = $preparedRoot }
     }
     if ($clientSession -and (Test-StopRequested)) { return }

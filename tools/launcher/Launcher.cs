@@ -85,12 +85,20 @@ internal sealed class ResourceTransfer
     {
         var fields = message.Split('|');
         long bytes, total;
-        if (fields.Length != 3 || (fields[0] != "stock" && fields[0] != "revival") ||
+        if (fields.Length != 3 ||
             !long.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out bytes) ||
             !long.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out total) ||
             total <= 0 || bytes > total)
             return null;
-        var label = fields[0] == "stock" ? "Downloading the original APK" : "Downloading Revival v014";
+        string label;
+        switch (fields[0])
+        {
+            case "stock": label = "Downloading the original APK"; break;
+            case "revival": label = "Downloading Revival v014"; break;
+            case "english": label = "Installing English game files"; break;
+            case "assets": label = "Installing online game files"; break;
+            default: return null;
+        }
         return new ResourceTransfer(fields[0], label, (int)(100 * (bytes / (double)total)));
     }
 }
@@ -1677,7 +1685,7 @@ internal sealed class Launcher
     {
         if (string.IsNullOrEmpty(recoveryStatus)) return "Game files detected.";
         return recoveryStatus == LooseResourcesImported
-            ? "The imported files work online with the original APK. Revival v014 is required to set up English for the first time and to play offline."
+            ? "These files work online with the original APK. Offline play also needs Revival v014."
             : recoveryStatus + ".";
     }
 

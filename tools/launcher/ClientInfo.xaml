@@ -50,7 +50,16 @@
                 <Border Style="{StaticResource UiPanelBorder}" Padding="19,16">
                     <StackPanel>
                         <DockPanel>
-                            <TextBlock Text="v1.0.3" Style="{StaticResource Version}" Foreground="{DynamicResource UiAccent}"/>
+                            <TextBlock Text="v1.0.4" Style="{StaticResource Version}" Foreground="{DynamicResource UiAccent}"/>
+                            <StackPanel>
+                                <TextBlock Text="Faster first launch" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Note}" Text="The first English offline launch took 57.7% less time on our test PC, down from 177.9 to 75.2 seconds. These are medians of three fresh runs per version with downloads already on disk."/>
+                                <TextBlock Style="{StaticResource Note}" Text="The launcher installs prebuilt translations, menus and catalogs. It transfers new files to Android in verified batches. Online play can install 742 game files directly. Your saves and settings stay in place."/>
+                            </StackPanel>
+                        </DockPanel>
+                        <Border Height="1" Margin="0,14" Background="{DynamicResource UiBorder}"/>
+                        <DockPanel>
+                            <TextBlock Text="v1.0.3" Style="{StaticResource Version}"/>
                             <StackPanel>
                                 <TextBlock Text="Manual update checks" Style="{StaticResource Heading}"/>
                                 <TextBlock Style="{StaticResource Note}" Text="Check for updates in Settings and restart the launcher when a download is ready. Click the version number to see release notes and credits."/>

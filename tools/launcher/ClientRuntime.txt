@@ -80,6 +80,8 @@ tools/requirements-local.txt
 tools/requirements-portable.txt
 tools/resource-packs.json
 tools/resource_download.py
+tools/startup_packs.py
+tools/startup-packs.json
 tools/revival-resource-manifest.txt
 tools/revival_affinity_dialog_fix.py
 tools/revival_battle_labels_english.py

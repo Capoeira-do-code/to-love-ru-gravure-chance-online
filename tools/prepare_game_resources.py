@@ -3,7 +3,7 @@
 import argparse
 import gzip
 import zlib
-from contextlib import closing, suppress
+from contextlib import closing, contextmanager, suppress
 import hashlib
 import http.client
 import json
@@ -161,7 +161,10 @@ def package_parts(package: Package) -> list[Package]:
     if not regular_file(index) or index.stat().st_size > 65536:
         raise ValueError(f"Cannot read the part index for {package.name}.")
     data = json.loads(index.read_text(encoding="utf-8"))
-    record = data.get(package.name) if isinstance(data, dict) else None
+    return checked_parts(package, data.get(package.name) if isinstance(data, dict) else None)
+
+
+def checked_parts(package: Package, record) -> list[Package]:
     if (not isinstance(record, dict) or record.get("sha256") != package.sha256
             or record.get("size") != package.size or not isinstance(record.get("parts"), list)
             or not 1 <= len(record["parts"]) <= 64):
@@ -205,9 +208,12 @@ class PartStream:
             self.close()
 
 
-def install_parts(package, parts, destination, base, opener, progress, stop_file):
-    local = PROJECT / "resources" / "v1"
-    partials = destination.parent / "parts-v1"
+@contextmanager
+def verified_parts(package, parts, destination, base, opener, progress, stop_file, *,
+                   folder="v1", partials=None):
+    local = PROJECT / "resources" / folder
+    if partials is None:
+        partials = destination.parent / "parts-v1"
     downloaded = []
     total = sum(part.size for part in parts)
 
@@ -239,11 +245,24 @@ def install_parts(package, parts, destination, base, opener, progress, stop_file
 
     with closing(PartStream(sources())) as stream:
         result = stage_package(stream, destination, package, stop_file=stop_file, reuse_verified_destination=True)
+    yield result
     # Keep verified parts on failure/cancellation, discard only after atomic installation.
     for path in downloaded:
         with suppress(OSError):
             path.unlink(missing_ok=True)
-    return result
+
+
+def download_source(url):
+    if not url:
+        return None, None
+    base = require_mirror_url(url)
+    base = base._replace(path=base.path.rstrip("/") + "/")
+    is_github_release = mirror_origin(base) == ("https", "github.com", 443) and bool(
+        GITHUB_RELEASE_PATH.fullmatch(base.path)
+    )
+    redirect = GitHubAssetRedirect() if is_github_release else MirrorRedirect(base)
+    opener = build_opener(ProxyHandler({}), redirect) if base.scheme == "http" else build_opener(redirect)
+    return base, opener
 
 
 def acquire(package: Package, cache: Path, *, source: Path | None, mirror_url: str | None,
@@ -271,15 +290,7 @@ def acquire(package: Package, cache: Path, *, source: Path | None, mirror_url: s
     split = url.rstrip("/").endswith(("/resources/v1", "/releases/download/resources-v1"))
     if not url and not bundled.is_dir():
         raise ValueError("No download URL is configured. Choose a download source in Game files.")
-    base = require_mirror_url(url) if url else None
-    opener = None
-    if base:
-        base = base._replace(path=base.path.rstrip("/") + "/")
-        is_github_release = mirror_origin(base) == ("https", "github.com", 443) and bool(
-            GITHUB_RELEASE_PATH.fullmatch(base.path)
-        )
-        redirect = GitHubAssetRedirect() if is_github_release else MirrorRedirect(base)
-        opener = build_opener(ProxyHandler({}), redirect) if base.scheme == "http" else build_opener(redirect)
+    base, opener = download_source(url)
 
     parts = package_parts(package) if split or bundled.is_dir() else []
     use_parts = parts and (split or all(matches(bundled / part.name, part) for part in parts))
@@ -294,8 +305,9 @@ def acquire(package: Package, cache: Path, *, source: Path | None, mirror_url: s
         report(0)
     try:
         if use_parts:
-            installed = install_parts(package, parts, destination, base, opener,
-                                      report if report_progress else None, stop_file)
+            with verified_parts(package, parts, destination, base, opener,
+                                report if report_progress else None, stop_file) as installed:
+                check_stop(stop_file)
         else:
             url = base._replace(path=base.path + package.name).geturl()
             print(f"Downloading {package.name} from {base.hostname}…", file=sys.stderr)
@@ -369,6 +381,8 @@ def main() -> None:
     parser.add_argument("--need-stock", action="store_true")
     parser.add_argument("--need-revival", action="store_true")
     parser.add_argument("--prefer-recovered-assets", action="store_true")
+    parser.add_argument("--startup-english", action="store_true")
+    parser.add_argument("--startup-online", action="store_true")
     parser.add_argument("--report-progress", action="store_true")
     parser.add_argument("--stop-file", type=Path)
     parser.add_argument("--stock-apk", type=Path)
@@ -399,10 +413,22 @@ def main() -> None:
                 recovery = prepare_resources(state, apk_path=path)
         else:
             found = {}
-            if args.need_revival and args.prefer_recovered_assets and not args.revival_apk:
+            prefer_assets = args.prefer_recovered_assets
+            if args.startup_english or args.startup_online:
+                from startup_packs import try_install, use_direct_assets
+
+                options = dict(mirror_url=args.resource_base_url, report_progress=args.report_progress,
+                               stop_file=args.stop_file)
+                if args.startup_english:
+                    installed = try_install(state, "english", **options)
+                    prefer_assets = prefer_assets or (installed and args.startup_online)
+            if args.need_revival and prefer_assets and not args.revival_apk:
                 from recover_revival_assets import verify_complete_resources
 
                 recovery = verify_complete_resources(state)
+                if (recovery is None and args.startup_online and use_direct_assets(state)
+                        and try_install(state, "assets", **options)):
+                    recovery = verify_complete_resources(state)
             for package in PACKAGES:
                 if package == REVIVAL and recovery is not None:
                     continue

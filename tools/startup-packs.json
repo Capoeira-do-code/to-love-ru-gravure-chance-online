@@ -1,0 +1,548 @@
+{
+  "localization": {
+    "base-suit/v2/active/co/co33.lzs": [
+      1559044,
+      "e23d90ebea35bb74f5f509190e6f4ab617c60f43a0ac818c8daffb211c4618c6"
+    ],
+    "base-suit/v2/original/co/co33.lzs": [
+      1594542,
+      "37b28bef72815e8eb622706a7a507b1da56b6745bf9feb565e17aea3ee5856dc"
+    ],
+    "connected-gacha-banner/v1/english-v80/menu/cygacha_data.lzs": [
+      2977668,
+      "9fefb7793e655098c4b2c2a398f25530ede13fb9085b34a11eaf24f58c4fb80c"
+    ],
+    "connected-home-live/v9/retake-stats-v1/item-shop-ui-v3/shop-entry-v8/english/libspsys.so": [
+      4421953,
+      "f427d86b1a3ff02ac13cb29cb03d7f69134470fa0061eadada2151bd7886cf9e"
+    ],
+    "connected-home-live/v9/retake-stats-v1/item-shop-ui-v3/shop-entry-v8/stock/libspsys.so": [
+      4421953,
+      "6710cd2003bf9e11cef7ba2f760570ae6bfe4fbd3ae68781b526f51f577fdb16"
+    ],
+    "connected-item-shop/v3-suit-v2/english-v80/menu/cycmn_data.lzs": [
+      6643716,
+      "5437da9f8467c3fca40c198ec8f9171df953bde383f0d3ae9656e0a5c6495925"
+    ],
+    "connected-item-shop/v3/english-v80/menu/cycmn_data.lzs": [
+      6643716,
+      "34923c471c7fa83abd5d7e3682e42abaabb4c5aacdc503d892a6b41a0230e23c"
+    ],
+    "connected-registration-date/v14/libktsys.so": [
+      1952284,
+      "73b0401fcef7eb4dad4b0ede137da85dcb8b12f9733e05a52d4c7468e2335d55"
+    ],
+    "en/v80/adv/Plot.lzs": [
+      4941316,
+      "20f04f382ddff2136f8c9d2f7132565a34e3e3f6b5aef481bdb6e781ca43a4e4"
+    ],
+    "en/v80/adv/adv_1205001.lzs": [
+      2841732,
+      "1cb22993a767dc10b8726ee21c3895541f5cf11a35843081465d855a0779e845"
+    ],
+    "en/v80/adv/adv_1205002.lzs": [
+      1378820,
+      "c0606e9a568b0fc8a4f12c735b8fcb0c40720767766b63cd0b69f3a1e6f7dcd4"
+    ],
+    "en/v80/adv/adv_1305001.lzs": [
+      2177156,
+      "8f97be1b1e58e88ea9017929bb2a0949ea66923aaa44e3d721b0803ccdc2e515"
+    ],
+    "en/v80/adv/adv_1305002.lzs": [
+      714116,
+      "27dfe5c2742c677267573a7b094b48219a087036369721877cab14567e4c67f4"
+    ],
+    "en/v80/adv/adv_common.lzs": [
+      81028,
+      "dfc395d57da02e137a3b43e579daadcc1711eed854908fb143c4bb0e00038e8c"
+    ],
+    "en/v80/bg/bg06.lzs": [
+      566020,
+      "386ad359fe7ec9276c9f24d133d63af5d70ae377ff5e7478ca6ff7a7a6791d75"
+    ],
+    "en/v80/bg_img/bg_img_043.lzs": [
+      29188,
+      "e85c1aa16e942cc7dab90b6f2fd5ddfb99fb39c441ae52961cf831dc6a8a32d4"
+    ],
+    "en/v80/built_in/built_in.lzs": [
+      703748,
+      "1601fdd6f69082ccc00e4bc7c51ca07a1d0e8b1fdd76386fdbcb28c20665b3b2"
+    ],
+    "en/v80/built_in/title.lzs": [
+      1251332,
+      "8a1939251ba7838d935e23d5f5989db6422ff1b56985f3cd3a4f567d30d3eeac"
+    ],
+    "en/v80/catalog.json": [
+      443714,
+      "f15d0830cffd527d3771e8e8f5d7276c026ed6a0f052a7385da720c1dd5bb549"
+    ],
+    "en/v80/login/login.lzs": [
+      4108676,
+      "1534f2389b94f71e7527cac1f1afa62c9cb90fc8be17336187ae933d3e8cba80"
+    ],
+    "en/v80/menu/contest_data.lzs": [
+      285060,
+      "cf9b1d1d15a3e3ca5fc9c7e019f15052e13303134b771054222c2c6e2684c962"
+    ],
+    "en/v80/menu/cychara_data.lzs": [
+      638596,
+      "e4a5825c6c4e85c875febaaf000a25984b956aaa93b2d43cb3d140b7aa9de21e"
+    ],
+    "en/v80/menu/cycmn_data.lzs": [
+      6643716,
+      "f3f501987efc0ae010f2b8ff416a3da1fc03abca65fb319df9ca8ed2ec420202"
+    ],
+    "en/v80/menu/cycommu_data.lzs": [
+      553732,
+      "8b55d478c44bd7df50923ce4813eb2f8f8c51b455ddbf0d76238090398e75307"
+    ],
+    "en/v80/menu/cygacha_data.lzs": [
+      2977668,
+      "1cb0a54a1c377a0b066026bb8a8a6c5ddc37dcccae8483cbdd97b1b0faf17e2d"
+    ],
+    "en/v80/menu/cyhome_data.lzs": [
+      126340,
+      "2a912d0394b0c6913665e8394cc4cd4ced50d73de767f7e83d68e1567f587dd9"
+    ],
+    "en/v80/menu/cynew_character_data.lzs": [
+      527236,
+      "3197dd2d2b7c37d2ec9ee2141ab347878ba3925346b61b0d92ae94f687c02056"
+    ],
+    "en/v80/menu/cyquest_data.lzs": [
+      181892,
+      "4e427d6c0d8a4587dd3e11a3c39e30b824c9c86af8d5530ab91bbfdaa61fc115"
+    ],
+    "en/v80/menu/cyresult_data.lzs": [
+      5627908,
+      "3b4f69d23f849b3fa0087225009d9dbc485cf847209be7234991374095f62258"
+    ],
+    "en/v80/menu/onechance_data.lzs": [
+      5568772,
+      "f46f4428cec9e9bfdf65271c9a1afaa1bb44193e5543ce074cb1339bfbd120dd"
+    ],
+    "en/v80/message/msg_System.lzs": [
+      183940,
+      "de93c3a6aef50bc7135dfb4e7f580ce6875508c7feed90761812d4afa959d56a"
+    ],
+    "en/v80/native/offline/libspsys.so": [
+      4408564,
+      "96c5c3e8f144ad50c12c022ffda5812e0553795e0a85fc77fb04c7e13d488b24"
+    ],
+    "en/v80/native/stock/libspsys.so": [
+      4408564,
+      "c8d4f09142cb0ddff7e8a5e27d5732147cc2fff05a35be40333d75a2d77068b1"
+    ],
+    "en/v80/offline/built_in/title.lzs": [
+      1252612,
+      "fc9041f5f88e6ad1a655e646f56704229a85e732e582b72f1833f61c45147ed3"
+    ],
+    "en/v80/puzzle/ckanimation_data.lzs": [
+      3981828,
+      "1d5ab69f89abbf3d6eba64f92f726d3b46bfca199c84c3524270912c323903be"
+    ],
+    "en/v80/puzzle/cnpuzzle_data.lzs": [
+      6188292,
+      "efd17b1a023d5d76dbe65b56c475ffb1975a2628e3295fec39c6e2b3531baf44"
+    ],
+    "en/v80/puzzle/cnpuzzle_shop_data.lzs": [
+      183044,
+      "d51792121b85f0e83f33392e58abb8b27bf0c0743fa3a29a4faa7597a6a97329"
+    ],
+    "en/v80/tutorial/cktutorial_data.lzs": [
+      219524,
+      "35a1344b9e40f1328a18898f0eaa66d093603428dcdccbfb5e634bb980902889"
+    ],
+    "offer-details/v1/message/msg_System.lzs": [
+      183428,
+      "685e044e75a7b0b5c393a0fddc60635dd16444a60a2c195af79a74fce11e0e7f"
+    ],
+    "offline-catalog/v24/cache-v2/english/libktsys.so": [
+      1961300,
+      "fe8f63cf87de34590cf75b59e911faffaa735b70e67b55e5797491c4b85fb6b7"
+    ],
+    "offline-catalog/v24/cache-v2/stock/libktsys.so": [
+      1956829,
+      "a08771fd33e05691d68ad5a2f3c49734b65a7b045d06010685a14ce31f87811d"
+    ],
+    "offline-catalog/v24/english/english-master-v19/01.bin": [
+      3084599,
+      "1b3c1d4cb06e4f3d6c00137d9c0dea565830080557ec0d145394787d7c1448d9"
+    ],
+    "offline-catalog/v24/english/english-master-v19/02.bin": [
+      1280,
+      "5fddef8347490989564cb4ac630a8d7969753ae7c8b8f814348e0c8b858e2dee"
+    ],
+    "offline-catalog/v24/english/english-master-v19/04.bin": [
+      60342,
+      "430f3af9f2ce0ab5be14aa3911131e97b65d700a2a0d000156454cc0a4fed725"
+    ],
+    "offline-catalog/v24/english/english-master-v19/06.bin": [
+      2094,
+      "32a4ba59f3dfcceca94655c284444973f487e8fc242718a540b344dac18269b2"
+    ],
+    "offline-catalog/v24/english/english-master-v19/07.bin": [
+      4066,
+      "8444724411feff0ceb4079fc4560d48146edeb37e7ffca89c8b3d38b97cda1fb"
+    ],
+    "offline-catalog/v24/english/english-master-v19/08.bin": [
+      2354,
+      "4e7de6e2ba166582015700674ad61f8e39f2842d5e836191cbcbf6c332d16981"
+    ],
+    "offline-catalog/v24/english/english-master-v19/09.bin": [
+      11522,
+      "a9358208441038924dc8aec4237201ee408c5819ea2c50d5822a6c9a0a53edca"
+    ],
+    "offline-catalog/v24/english/english-master-v19/10.bin": [
+      192990,
+      "ff57ad77c1d6a52c88eb8553979314f92d1012b25d250a0ca3ed56df0b773948"
+    ],
+    "offline-catalog/v24/english/english-master-v19/12.bin": [
+      13061150,
+      "3e63c40e22877cc068e323f00de802f518a6a47658df9fd77f8453cc1d548915"
+    ],
+    "offline-catalog/v24/english/english-master-v19/14.bin": [
+      6887474,
+      "7ad4a1dd0369d059deace30f6e8b026723b7741548ef7a4b63af1c21d6d71a5a"
+    ],
+    "offline-catalog/v24/english/english-master-v19/18.bin": [
+      95926,
+      "4d0bf87683a8451800eb4c9ca2daecf2328797354933b072b2e1db7846690843"
+    ],
+    "offline-catalog/v24/english/english-master-v19/24.bin": [
+      30627,
+      "ed16705be8f545c18318b70e4a0c0a63436e4d0c40b0eba99feba794175cc95d"
+    ],
+    "offline-catalog/v24/english/english-master-v19/28.bin": [
+      33467,
+      "80c32f0a9dcaace88f9c5367334dcbd21769ed6e46ef48686f9f89c00904f00a"
+    ],
+    "offline-catalog/v24/english/english-master-v19/29.bin": [
+      40851,
+      "cb2888efabd1834708c4ccf5b4979b2f1986effd7b23a18ec1f4baf623be9f3b"
+    ],
+    "offline-catalog/v24/english/english-master-v19/30.bin": [
+      53966,
+      "0fc9d788aa4bb4735c8dd7db1411e2e59f63f7f9019e39bd8b6d3add4e687b36"
+    ],
+    "offline-catalog/v24/english/english-master-v19/34.bin": [
+      763,
+      "c4033069d9b1da715f1d496cfba2ec9c470be45edfcebb137970ff355df95cf8"
+    ],
+    "offline-catalog/v24/english/libktsys.so": [
+      1958263,
+      "e367c1dfbb2021dc599c9e730b8a9d8ac2aaf86003af0f5787d0d85d323a0329"
+    ],
+    "offline-catalog/v24/stock/libktsys.so": [
+      1952284,
+      "a4c71716750cd02a30514fc6f4b26e62b46f9d6f2607d2130c622652924e6144"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_1_001.png": [
+      49012,
+      "1846fb9e820bf472917b75d852e6d05a3d6bea787a01595f9cb1e0b4d643cf26"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_1_002.png": [
+      42089,
+      "080b932fd4460ef3dc3a71a06637519ddc8ad80398f3aa1a04bf04bbadef0cb1"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_1_003.png": [
+      62962,
+      "d05a47df15cdd9d9039d6469dc8203a524f14c939ec241bf60a436e564cbb476"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_1_004.png": [
+      65164,
+      "a48c197c78226e00ecaddda86d6faf9d819183642304ccdee29031102ff5e014"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_1_005.png": [
+      63820,
+      "d8053cb3414b7622e401f00e9ff3350d40149586c67616165079b55660774d0c"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_1_006.png": [
+      21108,
+      "976d18faf27e8656ed22968f72ddce2ada10c72d4248514421f1478bb1efd6bd"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_1_007.png": [
+      61670,
+      "ada5c3b26a82907499d37749a21716554966c759736d41a8936373303a5e3d20"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_1_008.png": [
+      61243,
+      "aa6ca0bbd071fd82dc277b33206101a3d22b29d6dca00c66d04f22bb71c87763"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_1_011.png": [
+      48204,
+      "2c79ef3beb5544e030b2cf87ad4fe621b1b1a82208b881f38724ca95f02c248b"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_1_012.png": [
+      42574,
+      "1eb29cab9ff6d2dbd633dfd23e463fe0318152d0db96d725657df873a9f9c5b9"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_1_018.png": [
+      45087,
+      "fd20c92c5e09cb37f9bb0a81c86c7b79bed2243908c2e5f91d47d1c1f251f37e"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_2_021.png": [
+      45383,
+      "06d60dfdc708ac64bed97a480cd27f026cd3444b019e6b2ca396b83155543f35"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_2_022.png": [
+      51462,
+      "3149e9967523635d77eecda5dbe049bc4ef88d36a6df7236d473c2e95d34eba2"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_001.png": [
+      40761,
+      "8114588227caf7f49a73cb6be63b73d1cf9954cfbf1b53690ac4a0b85ff03b97"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_002.png": [
+      41480,
+      "e38c978bdc5b7db8c428a923887d4cd5d99c9d2c86b401584c559d2eef3015e4"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_003.png": [
+      53958,
+      "53c5f907361471e8634841b96f523377160ca1c8ea6e84d7869732afe7129e31"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_004.png": [
+      63628,
+      "ea2c572bd04d6e2e968a6787e739667e9daf296a8a3422bcfecf021af999858b"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_005.png": [
+      33912,
+      "c6837967e418899fa196bcbb2b9d3b77d12623248f67161d3842282b2a90be13"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_006.png": [
+      62264,
+      "3a5a78ae06b1fb65290410e6c88043fa914a31f9ea270308bf445a674fe7c950"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_007.png": [
+      32284,
+      "1c932caaaad4ed0f98dfed6dd13db2f9163aead8aa1d89fa5b396e6b0a220972"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_008.png": [
+      41746,
+      "cdebb092fbbd0e71cc7830ed81d5f4ad23291a09c6e236b984574459f3041141"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_009.png": [
+      18694,
+      "2206419f8eeec86db0de1215214266846c0a7d9234ed8594941cdcfe45628ebe"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_010.png": [
+      33738,
+      "bd574c6a690bd2de011dcddb856c1f49d91843b5f4ed28bf1f13086083b46eed"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_011.png": [
+      52289,
+      "fa18aaadfbc3d9524499bc950848a8380fde9c539effea02d7a4014616152f47"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_012.png": [
+      49956,
+      "39b51642a6397cb406fa0aeda9b0865babfec481171b6d2f11e76322b037a2f6"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_013.png": [
+      61241,
+      "02e1705141424e94e1a0397c8e81923a394453dcb44f09dbdfe3d522c57b8811"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_014.png": [
+      60961,
+      "6ae6cdabe9fa1592f703c064c4719019e32b5b50820bdaee97dce466f0d72eef"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_5_015.png": [
+      18329,
+      "be9288255f7cea61f4117c9908a56c583c0166343cd1b7a0d6fb93eb6b8cfa2d"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_001.png": [
+      15707,
+      "d1334af27f2088ea2dbfbe12a8a047581a67bceaee924730d9326c3e53803881"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_002.png": [
+      48712,
+      "5f1a66a44f056cdbbc0dcacace4022f1f1f337beae2509df697794089815de9f"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_003.png": [
+      33685,
+      "3eced4c870639abc01331f46ec918c88e7a0381266a16203e31921c84f7b90ea"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_004.png": [
+      35439,
+      "bd818b7f3f389d40b81dde07b9ea6947fc5c0a485c5e67aef9de7aa3d7f762e8"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_005.png": [
+      35210,
+      "39df36db153343bd9ddf5dd7a6f65cae42d653dbc541a1f27bae612fe46123d0"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_006.png": [
+      58828,
+      "0788165836caa8505e11b853a315afadd0a00716d08d6ec9a090a831a781cb75"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_007.png": [
+      63223,
+      "43ca0fadfd8e737b022938d12f5050fb50428a225562395e070aea6395dae04e"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_008.png": [
+      57135,
+      "5aba592278af6390f73df3da710d8d2b70ee638e551c10b78630af3184145851"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_009.png": [
+      34526,
+      "e37730d015ff3e71c278699801f07c92fcb773de356319666126e4715635d3d4"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_010.png": [
+      60518,
+      "04ed9e230bf4e8efbecd40c73ee085b99bf7aa022719c84ebb293e13f0b12f5a"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_011.png": [
+      27828,
+      "de311a5b9c1e2a3d7301e4231b161f7396c487c620db2d0ae76ad58abbe64907"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_012.png": [
+      20472,
+      "01199177909422f9a7ad599e4605a682f244bf883e9ff02b79499a6db95ea8a0"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_013.png": [
+      46074,
+      "e63c45491f85e03f41e9c2ad4764286d861933a23875bc382d4e1f0144e409fb"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_014.png": [
+      60105,
+      "fdb782ca441783882d0aa761404904ccf4ddc798e326a75aefbdae0915bca795"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_015.png": [
+      36100,
+      "ee5b86d1b634417ce7a3bda16205c6c50a53346500c38a55bef9d18ef53f67cf"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_016.png": [
+      60047,
+      "2dc5302814e58bc40ddb0c5882845b32074a43ccd19d4b6f9d9981baa393893d"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_017.png": [
+      49442,
+      "0233c071c46c8aba2fd3e92e16eeba5c37b53b7f05fede4fac686e61cda33122"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_018.png": [
+      49133,
+      "d8a08a6b5c027fc0fe2e247b6049d614a7267094fb7ea79febafb57565b89e33"
+    ],
+    "offline-quest-previews/v2/quest-previews-v1/quest_6_019.png": [
+      58709,
+      "aa1ba1b23c7ac35c62254c3ce6fee3883c60ccd0619c92d020369058e737c3f3"
+    ],
+    "offline-seasonal/v7/animated/retake-stats-v1/shop-entry-v7/english/libspsys.so": [
+      4422026,
+      "11e4024c5d60ce4e6d505c98d077c335b601fca419e96d4dccae365c59f7ef6c"
+    ],
+    "offline-seasonal/v7/animated/retake-stats-v1/shop-entry-v7/stock/libspsys.so": [
+      4422069,
+      "b1a876091663dfa5d50c2968444517ed7c61db2e776279e8c63105abc43b07e2"
+    ],
+    "stock/built_in/built_in.lzs": [
+      703748,
+      "c36a4995ede4fb5ba56d3c90b09bad2b752b71de51e2ff63517708624922312a"
+    ],
+    "stock/built_in/title.lzs": [
+      1251332,
+      "50f5a170a1b354384f5d3ef156b0d72c4487fa6f2377e63ad5deaf1b450e0b68"
+    ],
+    "stock/native/offline/libspsys.so": [
+      4408564,
+      "05857521b341b02ed97eda74a602bfb967eb7611ae11ac343da211b18e2c4864"
+    ],
+    "stock/native/stock/libspsys.so": [
+      4408564,
+      "590b086cf0ce7345554026a22c219f577688034bc6a2090d62e13cf97d4d4f2e"
+    ],
+    "stock/offline/built_in/title.lzs": [
+      1252612,
+      "62c4a3fad434086ddf22ff378d99d001ed7d6540a9267f64eee8682e401316b5"
+    ]
+  },
+  "tlr-104-english.bin": {
+    "sha256": "fbef4a7b465049f4235fa9e46140e8bd3c51f4e01b18b903b579bef190ce7bb7",
+    "size": 148029412,
+    "parts": [
+      {
+        "file": "tlr-104-english.pak.001",
+        "size": 27034603,
+        "sha256": "7f83749299a5113b43273dd10cd7eeea063d6af0b73c49e1ae0ee95ea70e0b3e"
+      },
+      {
+        "file": "tlr-104-english.pak.002",
+        "size": 31044042,
+        "sha256": "fab360a52bd89207992e07cc7995f8891463997e4502ede765b88ca83ead5122"
+      },
+      {
+        "file": "tlr-104-english.pak.003",
+        "size": 12742050,
+        "sha256": "eed059935bb331919d97ad4e2b9792e730125da3be68f26f73abe6f9815b5665"
+      },
+      {
+        "file": "tlr-104-english.pak.004",
+        "size": 10092578,
+        "sha256": "89b3a2b07ccfdeab16d638e26721164a6a7b85c24c4ee31a0a14da5700338561"
+      }
+    ]
+  },
+  "tlr-104-assets.bin": {
+    "sha256": "8958a287798cc3af45d8d9fdca5aa857d7081b39270c7916d6de145c4454c747",
+    "size": 491198599,
+    "parts": [
+      {
+        "file": "tlr-104-assets.pak.001",
+        "size": 40553980,
+        "sha256": "35e03332d092da4b03dba708b993a48487f8a39caf0647b4c54628cc23442f74"
+      },
+      {
+        "file": "tlr-104-assets.pak.002",
+        "size": 40702918,
+        "sha256": "5cfb6b588c11f5026883cdce0ec0758075f548eb052f8ff9fcebafc075199cb2"
+      },
+      {
+        "file": "tlr-104-assets.pak.003",
+        "size": 40739824,
+        "sha256": "4392d4cd5afe83222431878278e00470f4c18868ce333a30c63550cc71c0d0e3"
+      },
+      {
+        "file": "tlr-104-assets.pak.004",
+        "size": 40794836,
+        "sha256": "0e3d03eec22c6b2d8ee5c76aa022183f0365a54a626a581d97c479084f347fd5"
+      },
+      {
+        "file": "tlr-104-assets.pak.005",
+        "size": 40855590,
+        "sha256": "7ff3dd2cdc9d7ce3d38fc2370074dc2a50d29508f603ff79c6f126dd7b0e7747"
+      },
+      {
+        "file": "tlr-104-assets.pak.006",
+        "size": 39214400,
+        "sha256": "c35354e406b5f0628a4ac7f5181ca5d1546df50925b3c5060a30c22ed47678b6"
+      },
+      {
+        "file": "tlr-104-assets.pak.007",
+        "size": 36803810,
+        "sha256": "a5236eb0b1812e2cd72716ce1308cfdd0b5d6fd542a3e335845b3629553f402f"
+      },
+      {
+        "file": "tlr-104-assets.pak.008",
+        "size": 37246134,
+        "sha256": "842a28cfc0bb393612438b1a877cf240f79ce5f72445cc983aa8e9dde61b32e7"
+      },
+      {
+        "file": "tlr-104-assets.pak.009",
+        "size": 37430762,
+        "sha256": "b6d1a5e237fb476a3236159dc025cd39b53dd463979f526aaaadbb66855c88cc"
+      },
+      {
+        "file": "tlr-104-assets.pak.010",
+        "size": 37259570,
+        "sha256": "3b0d4b0459fe95a416d153dec0322fb10933e8802d7d85bb96f521b65b055fb0"
+      },
+      {
+        "file": "tlr-104-assets.pak.011",
+        "size": 38208102,
+        "sha256": "6dfc2a582667403757ec6324a5b76423bdef63dda1aee0e6e4250f43c92e7dce"
+      },
+      {
+        "file": "tlr-104-assets.pak.012",
+        "size": 29276429,
+        "sha256": "8b8f9d29499489a3478584a660584b0e5fc5606478f3853b8dc239a252dab1eb"
+      }
+    ]
+  }
+}

@@ -484,6 +484,74 @@ function Install-ManagedGameApk([string]$StagedApk) {
     }
 }
 
+function Send-MissingAssetBatch($Sources, [string]$Assets, [string]$Owner) {
+    # A single directory transfer works even on Android 6 (no sha256sum).
+    # Use short numeric staging names so no local path becomes a shell command.
+    $deviceRoot = Resolve-MenuImportDirectory $state
+    $name = '.app-batch-' + [Guid]::NewGuid().ToString('N')
+    $local = Join-Path $deviceRoot $name
+    $send = Join-Path $local 'send'
+    $readback = Join-Path $local 'readback'
+    $guest = "$Assets/$name"
+    $created = $false
+    try {
+        try {
+            [void][IO.Directory]::CreateDirectory($send)
+            $paths = for ($i = 0; $i -lt $Sources.Count; $i++) {
+                $source = $Sources[$i]
+                if (-not $source.Hash) {
+                    $source.Hash = (Get-FileHash -LiteralPath $source.Path -Algorithm SHA256).Hash
+                }
+                $copy = Join-Path $send $i
+                [IO.File]::Copy($source.Path, $copy)
+                [IO.File]::SetAttributes($copy, [IO.FileAttributes]::Normal)
+                "$i/$($source.RelativePath)"
+            }
+            # Keep the stage on the destination filesystem for no-clobber hard
+            # links, with root-only access until every readback has passed.
+            $created = (Invoke-DeviceAdb shell "umask 077; mkdir $guest && echo staged") -contains 'staged'
+            if (-not $created) { throw 'Could not reserve a private Android staging directory.' }
+            Invoke-DeviceAdb push $send "$guest/files" | Out-Null
+            Invoke-DeviceAdb pull "$guest/files" $readback | Out-Null
+            $null = Resolve-MenuImportDirectory $readback
+            for ($i = 0; $i -lt $Sources.Count; $i++) {
+                $file = Join-Path $readback $i
+                $null = Get-MenuImportAttributes $file
+                if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $Sources[$i].Hash) {
+                    throw "Android batch hash mismatch: $($Sources[$i].RelativePath)"
+                }
+            }
+            $permissions = "chown $Owner $guest/files/* && chmod 0640 $guest/files/* && echo ready"
+            if ((Invoke-DeviceAdb shell $permissions) -notcontains 'ready') {
+                throw 'Could not set Android asset permissions in bulk.'
+            }
+        } catch {
+            # Nothing has been published yet. Older ADB builds, short reads or
+            # limited host space can still use the verified one-file transfer.
+            Write-Warning "Retrying game files individually. $($_.Exception.Message)"
+            return $false
+        }
+
+        # A conflicting destination or a lost publication acknowledgement must
+        # stop this run. A subsequent launch probes the final paths afresh.
+        $publish = 'for p in {paths}; do s={guest}/files/${p%%/*}; d={assets}/${p#*/}; if [ -f $s ] && [ ! -L $s ] && [ ! -L $d ] && [ ! -e $d ] && ln $s $d; then echo imported; else echo invalid; break; fi; done'
+        $publish = $publish.Replace('{guest}', $guest).Replace('{assets}', $Assets)
+        Invoke-AppAssetPathChecks $paths $publish @('imported') 'Could not install Android asset: ' | Out-Null
+        Write-Host "Imported app asset batch ($($Sources.Count) files)."
+        return $true
+    } finally {
+        try {
+            if ($created) {
+                Invoke-DeviceAdb -RetryClosed shell "rm -f $guest/files/*; rmdir $guest/files $guest" | Out-Null
+            }
+        } finally {
+            if ([IO.Directory]::Exists($local) -and (Resolve-MenuImportDirectory $local) -ceq (Join-Path $deviceRoot $name)) {
+                [IO.Directory]::Delete($local, $true)
+            }
+        }
+    }
+}
+
 function Copy-AppAssets($Sources) {
     $uidLines = @(Invoke-DeviceAdb -RetryClosed shell dumpsys package $package | Select-String '^\s+userId=(\d+)(?:\s|$)')
     if ($uidLines.Count -ne 1) { throw 'Could not resolve the installed app UID.' }
@@ -535,6 +603,17 @@ function Copy-AppAssets($Sources) {
             if ($fileStates[$i] -ceq 'exists' -and $Sources[$i].ReplaceHashes.Count) { $relativePaths[$i] }
         })
         $identities = Get-ArchiveIdentities $assets $existing
+    }
+    # Only new files can share a transfer. Existing archives still require
+    # individual migration and fallback comparisons. Bound temporary storage.
+    $missing = @(for ($i = 0; $i -lt $Sources.Count; $i++) {
+        if ($fileStates[$i] -ceq 'missing') { $i }
+    })
+    for ($first = 0; $first + 8 -le $missing.Count; $first += 128) {
+        $last = [Math]::Min($first + 127, $missing.Count - 1)
+        $indices = $missing[$first..$last]
+        if (-not (Send-MissingAssetBatch $Sources[$indices] $assets $owner)) { break }
+        foreach ($i in $indices) { $fileStates[$i] = $Sources[$i].Hash }
     }
     $readback = (New-DeviceReadbackPath)
     try {
