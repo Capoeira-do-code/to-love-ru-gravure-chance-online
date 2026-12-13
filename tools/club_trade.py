@@ -20,7 +20,9 @@ from uuid import uuid4
 
 from item_shop_settings import RESALE, MAX_PRICE
 from local_activity import activity
-from local_costume_inventory import CostumeInventoryError, EARNED_COSTUMES
+from local_costume_inventory import (
+    CostumeInventoryError, EARNED_COSTUMES, GRAVURE_UNLOCKED, communication_models, owns_base_item, progressive_inventory,
+)
 from local_profile import CHARACTER_LIST, common_balances
 from local_stamina import StaminaError, debit_virtual_gem
 from profile_store import AccountError, GUEST_ID, MAX_BALANCE, read_record, write_record
@@ -43,7 +45,7 @@ _KINDS = {0: "Item", 1: "Outfit", 3: "Pose", 5: "Background", 6: "Accessory"}
 # The low 32 bits hold the master ID. Original common-item records (kind 0)
 # and receipts remain valid. Clients send kind and id as separate integers.
 _BASE = 1 << 32
-_GEAR_FIELDS = (EARNED_COSTUMES, "consumed_costumes", "gravure_disabled",
+_GEAR_FIELDS = (EARNED_COSTUMES, "consumed_costumes", "gravure_disabled", GRAVURE_UNLOCKED,
                 "trade_gear_sold", "trade_gear_extra")
 _WEEK = 7 * 86400
 _COIN_PACKS = {1: 1000, 5: 5000, 10: 10000}
@@ -246,7 +248,11 @@ class _Exchange:
         if worn:
             for key in instances:
                 meta = self.tables[1][key % _BASE]
-                if (meta.get("use_chara_id"), meta.get("model")) in worn:
+                char = meta.get("use_chara_id")
+                if (char, meta.get("model")) in worn or (
+                    progressive_inventory(account) and "model" in meta
+                    and any((char, model) in worn for model in communication_models(meta))
+                ):
                     reserve.add(key)
         for key in reserve & counts.keys():
             counts[key] -= 1
@@ -313,7 +319,8 @@ class _Exchange:
             # Store only additional copies in the Club, keeping a single native
             # row. Selling the last copy hides that row until it is reacquired.
             extras = dict(draft.get("trade_gear_extra", {}))
-            count = (0 if name in disabled else 1) + extras.get(name, 0) + amount
+            unlocked = owns_base_item(draft, kind, item)
+            count = (1 if unlocked and name not in disabled else 0) + extras.get(name, 0) + amount
             if not 0 <= count <= MAX_BALANCE:
                 raise AccountError("Check the available wardrobe quantity.")
             if count > 1:
@@ -321,6 +328,10 @@ class _Exchange:
             else:
                 extras.pop(name, None)
             if count:
+                if not unlocked:
+                    # The draft is shallow. Replace the mapping so the first
+                    # unlock is journaled and stays invisible until commit.
+                    draft[GRAVURE_UNLOCKED] = {**draft[GRAVURE_UNLOCKED], name: self.now}
                 disabled.discard(name)
                 sold.discard(name)
             else:

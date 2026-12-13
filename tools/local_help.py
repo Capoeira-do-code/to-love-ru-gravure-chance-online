@@ -37,9 +37,12 @@ _ARTICLES = (
     ),
     (
         100,
-        "Local accounts and items",
-        "<p>For local server accounts, open <strong>Usuarios e inventario</strong> in "
-        "the Gravure launcher. Select the account, edit its gems or item quantities, and save.</p>",
+        "Your save and items",
+        "<p>Offline progress stays on this PC. Online progress belongs to your account on the server "
+        "you joined. If your cards or items seem to be missing, check your play mode, server and account.</p>"
+        "<p>Open <strong>Menu &gt; Items</strong> to check your inventory. Look in the Gift Box for "
+        "unclaimed rewards. For help, open <strong>Menu &gt; Contact</strong>. Keep your password and "
+        "transfer codes private.</p>",
         "ローカルのアカウントとアイテム",
         "<p>ローカルサーバーのアカウントは Gravure ランチャーの "
         "<strong>Usuarios e inventario</strong> で管理できます。"
@@ -83,6 +86,17 @@ def with_local_help(catalog: RevivalCatalog, *, english: bool, quest_reward_note
         tables[table_id] = replace(table, revision=revision, payload=msgpack.packb(data, use_bin_type=False))
 
     rows = local_help_rows(english=english)
+    if english:
+        # These details describe connected play. The offline binary uses the two base articles above.
+        tips = {
+            300: "<p>If you have no cards yet, take your first photo and set the new card as your leader. "
+                 "A helper joins your team for the battle. You can start with one card of your own.</p>",
+            200: "<p>Check your framing before confirming. The costume goes into the card, so you need "
+                 "another copy to make a second card with the same outfit. You can use the card on your "
+                 "team or improve it with eggs and coins.</p>",
+        }
+        for row in rows:
+            row["description"] += tips.get(row["help_id"], "")
     if quest_reward_note:
         note = (
             "<p>First Rewards shows what you can earn on your first clear. "
@@ -92,10 +106,10 @@ def with_local_help(catalog: RevivalCatalog, *, english: bool, quest_reward_note
         )
         next(row for row in rows if row["help_id"] == 300)["description"] += note
     revision = tables[table_ids[0]].revision
-    if quest_reward_note:
-        # Reserve the note's revision above every existing table, including
-        # tables translated more recently than the first advertised master.
-        revision = str(max(int(table.revision) for table in tables.values()) + 1)
+    if quest_reward_note or english:
+        # Keep the existing Japanese revisions and refresh only the English help table.
+        revision = str(max(int(table.revision) for table in tables.values()) + int(quest_reward_note)
+                       + (2 if english else 0))
     payload = msgpack.packb({"data": {"data": rows, "last_date": revision}}, use_bin_type=False)
     tables[HELP_MASTER_ID] = MasterTable(HELP_MASTER_ID, revision, len(rows), payload)
     extended_count = msgpack.packb({"data": {"id": [*table_ids, HELP_MASTER_ID]}}, use_bin_type=False)

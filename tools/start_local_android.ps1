@@ -305,6 +305,51 @@ function Get-AppAssetSources([string]$Root, [string[]]$Required, [string[]]$Opti
     }
 }
 
+function Set-EnglishMenuAssets($Sources) {
+    # Compose last, so the active shop, costume and banner variants survive.
+    # The v80 cache (including first-run packs) and its fingerprint stay intact.
+    $index = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'english-menu-patches.json') -Raw | ConvertFrom-Json
+    $missing = @()
+    foreach ($source in $Sources) {
+        $relative = $source.RelativePath
+        $entry = $index.PSObject.Properties[$relative]
+        if (-not $entry -or -not $source.ReplaceHashes.Count) { continue }
+        $variants = $entry.Value.PSObject.Properties
+        # Also recognize these copies when switching back to Japanese, even
+        # if the local menu cache is gone. Never whitelist an unknown archive.
+        $source.ReplaceHashes += @($variants.Value)
+        if (-not $English -or -not $source.Hash) { continue }
+        $expected = $variants[$source.Hash].Value
+        if (-not $expected) { continue }
+        if ($expected -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid English menu digest.' }
+        $root = Join-Path $localState "localization\english-menu\v1\$($expected.Substring(0, 16))"
+        $source.ReplaceHashes = @($source.ReplaceHashes + $source.Hash | Where-Object { $_ -ne $expected })
+        if ([IO.File]::Exists((Join-Path $root $relative))) {
+            # A damaged derived file can be recreated from the pinned input.
+            try { $cached = Get-AppAssetSources $root -Required @($relative) -Optional @() }
+            catch { $cached = $null }
+            if ($cached -and $cached.Hash -eq $expected) {
+                $source.Path = $cached.Path
+                $source.Hash = $cached.Hash
+                continue
+            }
+        }
+        $missing += [PSCustomObject]@{ Source = $source; Root = $root; Expected = $expected }
+    }
+    if (-not $missing.Count) { return }
+    $python = if ($ProgressPython) { $ProgressPython } else { Join-Path $localState 'python\Scripts\python.exe' }
+    $inputs = @($missing | ForEach-Object { $_.Source.Path })
+    & $python -B (Join-Path $PSScriptRoot 'menu_locale_overlay.py') --state-root $localState @inputs
+    if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the English menu.' }
+    foreach ($item in $missing) {
+        $source = $item.Source
+        $cached = Get-AppAssetSources $item.Root -Required @($source.RelativePath) -Optional @()
+        if ($cached.Hash -ne $item.Expected) { throw "Invalid English menu archive: $($source.RelativePath)" }
+        $source.Path = $cached.Path
+        $source.Hash = $cached.Hash
+    }
+}
+
 function Get-RecoveredAssetSources([string]$Root) {
     $rootPath = Resolve-MenuImportDirectory $Root
     $rootDirectory = [IO.DirectoryInfo]::new($rootPath)
@@ -1536,6 +1581,7 @@ if (-not $Offline -and $FixConnectedResults) {
         $appAssets = @($appAssets | Where-Object RelativePath -cne $gachaPath) + @($gachaBanner)
     }
 }
+Set-EnglishMenuAssets $appAssets
 if ($Offline -and $English) {
     $masterIds = @(1, 2, 4, 6, 7, 8, 9, 10, 12, 14, 18, 24, 28, 29, 30, 34)
     $masterPaths = @($masterIds | ForEach-Object { 'english-master-v19/{0:D2}.bin' -f $_ })

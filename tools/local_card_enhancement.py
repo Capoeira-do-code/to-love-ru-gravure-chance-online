@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from random import randrange
 from uuid import uuid4
 
-from local_costume_inventory import earned_costume_template
+from local_costume_inventory import earned_costume_template, owns_base_item
 from local_card_creation import CARD_GROWTH, all_profile_cards
 from revival_catalog import RevivalCatalogError, RevivalDex
 from revival_profile_data import _read_fixtures
@@ -116,6 +116,12 @@ class CardEnhancement:
         costume = self._costumes[card["costume_id"]]
         return self._level_for(costume["rarity"], self._level_cap(card, costume), card["experience"])
 
+    def _material_costume(self, account: dict, instance: int) -> int | None:
+        template = self._owned_costumes.get(instance)
+        if template is None:
+            return earned_costume_template(account, instance)
+        return template if owns_base_item(account, COSTUME_MATERIAL, template) else None
+
     def apply(
         self, account: dict, starter_cards: list[dict], balances: dict[int, int],
         parameters: Mapping[str, object],
@@ -156,7 +162,7 @@ class CardEnhancement:
                 for field in PLUS_FIELDS:
                     plus_fields[field] = min(99, plus_fields[field] + material_card[field])
             elif kind == COSTUME_MATERIAL:
-                costume_id = self._owned_costumes.get(material_id) or earned_costume_template(account, material_id)
+                costume_id = self._material_costume(account, material_id)
                 if costume_id not in self._costumes or str(material_id) in consumed_costumes:
                     raise EnhancementRequestError("unknown_enhancement_costume")
                 if f"1:{costume_id}" in disabled_costumes:
@@ -275,7 +281,7 @@ class CardEnhancement:
                 raise EnhancementRequestError("protected_skill_slot_card")
             pool_costume = material_card["costume_id"]
         else:
-            pool_costume = self._owned_costumes.get(material_id) or earned_costume_template(account, material_id)
+            pool_costume = self._material_costume(account, material_id)
             if (pool_costume is None or str(material_id) in {str(item) for item in account.get("consumed_costumes", ())}
                     or f"1:{pool_costume}" in account.get("gravure_disabled", ())):
                 raise EnhancementRequestError("unavailable_skill_slot_costume")

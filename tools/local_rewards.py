@@ -23,6 +23,15 @@ _ITEMS = frozenset((
 _ADMIN_GIFT_BASE = 500_000_000
 
 
+def starter_inventory() -> dict[str, int]:
+    """Explicit v014 balances so new online accounts never inherit the offline stockpile."""
+    items = {str(item): 0 for item in _ITEMS if item >= 1000}
+    items.update({"1": 2000, "2": 40, "3": 0, "4": 10, "5": 10, "4001": 2, "7001": 1, "8001": 1})
+    for item in (1001, 1002, 1003, 1004, 1005, 6001, 6016, 6031, 6046):
+        items[str(item)] = 1
+    return items
+
+
 def defaults() -> dict:
     return {"enabled": True, "repeat": False, "days": [{"id": item, "quantity": 1} for item in _DEFAULT]}
 
@@ -39,7 +48,7 @@ def _reward(item) -> dict:
     return item
 
 
-def _validate(schedule) -> dict:
+def validate_schedule(schedule) -> dict:
     if (not isinstance(schedule, dict) or set(schedule) != {"enabled", "repeat", "days"}
             or type(schedule["enabled"]) is not bool or type(schedule["repeat"]) is not bool
             or not isinstance(schedule["days"], list) or len(schedule["days"]) != len(_DEFAULT)):
@@ -57,7 +66,7 @@ def read_schedule(state_dir: Path) -> dict:
         return defaults()
     if len(data) > 16384:
         raise AccountError("The login rewards file is too large.")
-    return _validate(json.loads(data.decode("utf-8-sig")))
+    return validate_schedule(json.loads(data.decode("utf-8-sig")))
 
 
 def live_schedule(state_dir: Path) -> dict:
@@ -103,7 +112,7 @@ def reward_snapshot(store: ProfileStore, names: dict) -> dict:
 
 
 def save_schedule(store: ProfileStore, request: dict) -> dict:
-    schedule = _validate(request.get("schedule"))
+    schedule = validate_schedule(request.get("schedule"))
     with store.locked():
         state = store.directory.parent
         if request.get("version") != _digest(read_schedule(state)):

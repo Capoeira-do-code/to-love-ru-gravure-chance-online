@@ -16,11 +16,15 @@ from pathlib import Path
 from time import time
 from uuid import uuid4
 
-from local_costume_inventory import live_earned_costumes
+from local_costume_inventory import (
+    GRAVURE_UNLOCKED, initial_wardrobe, live_earned_costumes, progressive_inventory,
+)
 
 
 GUEST_ID = re.compile(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}", re.IGNORECASE | re.ASCII)
 MAX_BALANCE = 999_999_999
+ECONOMY_FILE = "economy-v1.json"
+ONLINE_PROGRESSION_FILE = "online-progression-v1"
 QUEST_EXPERIENCE = "quest_experience"
 STARTER_AFFINITY = "starter_affinity"
 GUIDED_TUTORIAL = "guided_tutorial"
@@ -149,6 +153,12 @@ def write_record(path: Path, record: dict) -> None:
 def set_gravure_availability(record: dict, changes: dict[str, bool] | None) -> None:
     if not changes:
         return
+    if progressive_inventory(record):
+        earned = {f"1:{item}" for item in live_earned_costumes(record)}
+        now = int(time())
+        for key, available in changes.items():
+            if available and key not in earned:
+                record[GRAVURE_UNLOCKED].setdefault(key, now)
     # A subsequent admin decision or quest award supersedes the vacancy left
     # by a sale. A trade must never undo a later administrative lock.
     if "trade_gear_sold" in record:
@@ -168,6 +178,27 @@ class ProfileStore:
         if self.directory.is_relative_to(Path(__file__).resolve().parents[1]):
             raise ValueError("Choose a state directory outside the project")
         self.retired = self.directory / "retired"
+
+    @property
+    def server_economy(self) -> bool:
+        return (self.directory.parent / ECONOMY_FILE).is_file()
+
+    @property
+    def progressive_start(self) -> bool:
+        return self.server_economy or (self.directory.parent / ONLINE_PROGRESSION_FILE).is_file()
+
+    def enable_online_progression(self) -> None:
+        # Also signal the separately running admin panel on this server volume.
+        marker = self.directory.parent / ONLINE_PROGRESSION_FILE
+        if not marker.is_file():
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.touch()
+
+    def initial_items(self) -> dict[str, int]:
+        if not self.progressive_start:
+            return {}
+        from local_rewards import starter_inventory
+        return starter_inventory()
 
     @contextmanager
     def locked(self):
@@ -358,15 +389,35 @@ class ProfileStore:
             binding = {"key_material": key.hex()}
             if ranked_start:
                 binding[QUEST_EXPERIENCE] = 0
-            if starter_affinity:
+            progressive = self.progressive_start
+            if starter_affinity or progressive:
                 binding[STARTER_AFFINITY] = True
+            now = datetime.now(timezone.utc)
+            if guided_start or progressive:
+                binding["registered_at"] = now.strftime("%Y-%m-%d %H:%M:%S")
             if guided_start:
-                binding.update(
-                    tutorial_count=0 if preserve_guided_tutorial else 1,
-                    registered_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
-                )
+                binding["tutorial_count"] = 0 if preserve_guided_tutorial else 1
             if guided_start and preserve_guided_tutorial:
                 binding[GUIDED_TUTORIAL] = True
+
+            def bind(record: dict, *, pending: bool = False) -> dict:
+                account = {**starting_capacities, **record, **binding}
+                if pending:
+                    account["client_id"] = client_id
+                # Pending accounts created before the update already have a
+                # wardrobe under the legacy rules. Don't reset it on enrollment.
+                if progressive and (not pending or progressive_inventory(record)):
+                    # Preserve explicit pre-enrollment grants, never inherit the
+                    # complete offline template. Date the kit at first sign-in.
+                    kit = initial_wardrobe(int(now.timestamp()))
+                    account[GRAVURE_UNLOCKED] = {**record.get(GRAVURE_UNLOCKED, {}), **kit}
+                    items = self.initial_items()
+                    if "gems" in record:
+                        for item in ("3", "4", "5"):
+                            items.pop(item, None)
+                    account["items"] = {**items, **record.get("items", {})}
+                return account
+
             if guest_slot is not None:
                 selected = self.account_path(guest_slot)
                 record = read_record(selected)
@@ -374,7 +425,7 @@ class ProfileStore:
                     raise AccountError("unavailable_guest_slot")
                 if name != record["name"]:
                     raise AccountError("guest_slot_name_mismatch")
-                write_record(selected, {**starting_capacities, **record, "client_id": client_id, **binding})
+                write_record(selected, bind(record, pending=True))
                 return
             for path, record in self.records(self.directory):
                 if "key_material" in record:
@@ -388,12 +439,12 @@ class ProfileStore:
                     raise AccountError("guest_enrollment_code_required")
                 elif "guest_slot" in record:
                     raise AccountError("guest_name_reserved_for_slot")
-                write_record(path, {**starting_capacities, **record, "client_id": client_id, **binding})
+                write_record(path, bind(record, pending=True))
                 return
             path = self.directory / (client_id + ".json")
             if path.exists():
                 raise AccountError("conflicting_local_profile")
-            write_record(path, {"name": name, **starting_capacities, **binding})
+            write_record(path, bind({"name": name}))
 
     def advance_tutorial(self, client_id: str, count: int) -> int:
         with self.locked():
@@ -450,7 +501,12 @@ class ProfileStore:
         with self.locked():
             self.check_pending_name(name)
             account_id = uuid4().hex
-            record = {"name": name, "gems": gems, "items": items, **(capacities or {})}
+            # Pending accounts use the administrator's single gems field as
+            # their ledger. Do not retain a second, stale copy of that balance.
+            initial = {k: v for k, v in self.initial_items().items() if k not in ("3", "4", "5")}
+            record = {"name": name, "gems": gems, "items": {**initial, **items}, **(capacities or {})}
+            if self.progressive_start:
+                record[GRAVURE_UNLOCKED] = initial_wardrobe(int(time()))
             if require_enrollment:
                 used = {name.upper()}
                 for _, other in self.records(self.directory):

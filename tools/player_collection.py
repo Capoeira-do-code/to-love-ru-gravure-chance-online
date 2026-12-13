@@ -5,6 +5,7 @@ these functions. They hold ProfileStore.locked() and pass a fresh account.
 No raw account, party save, player key or device identifier is returned.
 """
 
+from collections import Counter
 from copy import deepcopy
 from functools import lru_cache
 import re
@@ -23,8 +24,9 @@ from local_friend_gacha import (
     PENDING_FRIEND_DRAW, _PRIZES as FRIEND_PRIZES, buy_friend_gacha, friend_gacha_offers,
 )
 from local_item_icons import stock_icons
+from local_item_shop import item_description
 from local_present import present_list
-from local_profile import CHARACTER_LIST, PROFILE, common_balances
+from local_profile import CHARACTER_LIST, PROFILE, character_state, common_balances
 from local_shop_capacity import STARTING_CAPACITIES, capacity
 from local_stamina import stamina_at
 from local_ticket_exchange import (
@@ -133,6 +135,8 @@ def _item(profiles, kind, item):
 
 def _entry(profiles, kind, item):
     row = _meta(profiles, kind, item)
+    if kind == 0:
+        return {**_item(profiles, kind, item), "description": item_description(item, row)}
     return {**_item(profiles, kind, item),
             "description": (row.get("cos_description" if kind == 1 else "description") or "").strip()}
 
@@ -150,13 +154,7 @@ def _equipment(profiles, record, extras=None):
 
 def _character(profiles, account, original):
     character = int(original["character_id"])
-    key = str(character)
-    row = {**original, **account.get("character_selections", {}).get(key, {})}
-    if profiles.affinity is not None:
-        points = profiles.affinity.points(account, key)
-        row.update(closeness=points, closeness_level=profiles.affinity.level(points))
-    if profiles.precious is not None:
-        row = profiles.precious.character_row(account, row)
+    row = character_state(profiles, account, original)
     return {
         "id": character, "name": _name(profiles, -1, character),
         "level": row.get("closeness_level", 0), "affinity": row.get("closeness", 0),
@@ -378,15 +376,29 @@ def _offers(profiles, account):
 
 def gachas(profiles, account) -> list[dict]:
     amounts = common_balances(profiles.starter_replies, account)
-    return [
-        {
-            "id": single["sid"], "name": single["sbj"], "description": single["dsc"],
+    outfits = Counter(int(row["item_id"]) for row in profiles.wardrobe.rows(account) if int(row["kind"]) == 1)
+    offers = []
+    for single, batch, pool, left, period in _offers(profiles, account):
+        offer = single["sid"]
+        draw_type = ("ssr" if offer == COSTUME_GACHA_OFFER else "ticket" if offer == TICKET_EXCHANGE_OFFER_ID
+                     else "custom" if is_custom_offer(offer) else "friend")
+        balance = amounts.get(single["pid"], 0)
+        limit = batch["max"] if batch else 1
+        weight = sum(prize["weight"] for prize in pool)
+        for prize in pool:
+            kind, item = prize["kind"], prize["id"]
+            prize.update(
+                description=_entry(profiles, kind, item)["description"],
+                owned=(outfits if kind == 1 else amounts).get(item, 0),
+                chance=100 * prize["weight"] / weight,
+            )
+        offers.append({
+            "id": offer, "name": single["sbj"], "description": single["dsc"], "type": draw_type,
             "currency": _name(profiles, 0, single["pid"]), "currencyId": single["pid"],
-            "cost": single["pnum"], "min": 1, "max": batch["max"] if batch else 1,
-            "balance": amounts.get(single["pid"], 0), "remaining": left, "period": period, "prizes": pool,
-        }
-        for single, batch, pool, left, period in _offers(profiles, account)
-    ]
+            "cost": single["pnum"], "min": 1, "max": limit, "maxAffordable": min(limit, balance // single["pnum"]),
+            "balance": balance, "remaining": left, "period": period, "prizes": pool,
+        })
+    return offers
 
 
 def _settle(profiles, draft, offer, quantity):
@@ -461,7 +473,7 @@ def draw(profiles, client: str, path, account: dict, offer: int, quantity: int, 
                  f"{purchase['name']} × {quantity} · −{purchase['cost']} {currency}",
                  receipt="web-gacha-" + receipt)
     rewards = [
-        {**_item(profiles, kind, item), "quantity": count, "toBox": gift}
+        {**_entry(profiles, kind, item), "quantity": count, "toBox": gift}
         for kind, item, count, gift in purchase["awards"]
     ]
     return {"rewards": rewards, "replayed": replayed, "gachas": gachas(profiles, account),

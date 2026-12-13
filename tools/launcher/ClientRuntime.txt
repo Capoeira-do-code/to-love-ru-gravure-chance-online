@@ -11,6 +11,8 @@ tools/browser_local.py
 tools/club_community.py
 tools/club_trade.py
 tools/connected_registration_date.py
+tools/english-menu-patches.json
+tools/english_menu_pages.py
 tools/extract_local_game_backup.py
 tools/game_links.py
 tools/game_transport.py
@@ -54,6 +56,7 @@ tools/local_server_events.py
 tools/local_shop_capacity.py
 tools/local_stamina.py
 tools/local_ticket_exchange.py
+tools/menu_locale_overlay.py
 tools/native_item_shop_balance.py
 tools/native_item_shop_error.py
 tools/native_shop_entry.py

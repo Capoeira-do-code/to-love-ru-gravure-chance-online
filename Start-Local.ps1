@@ -829,6 +829,7 @@ try {
         if ($English) { $connectedArgs += @('--english-root', $englishRoot) }
         & $python @connectedArgs
         if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the connected game files.' }
+        if ($English) { $deviceArgs.ProgressPython = $python }
         $deviceArgs.FixConnectedResults = $true
         $deviceArgs.FixConnectedRegistrationDate = $true
     }

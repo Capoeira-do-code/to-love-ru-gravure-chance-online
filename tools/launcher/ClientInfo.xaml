@@ -50,11 +50,22 @@
                 <Border Style="{StaticResource UiPanelBorder}" Padding="19,16">
                     <StackPanel>
                         <DockPanel>
+                            <TextBlock Text="v1.0.5" Style="{StaticResource Version}" Foreground="{DynamicResource UiAccent}"/>
+                            <StackPanel>
+                                <TextBlock Text="Player Club and photo pages" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Note}" Text="Explore redesigned profiles, pinboards and galleries. Open a photo to like it, leave a comment or find more options in the three-dot menu."/>
+                                <TextBlock Style="{StaticResource Note}" Text="New online profiles start with Everyone visibility. Review each section in Privacy. Existing choices stay in place."/>
+                                <TextBlock Style="{StaticResource Note}" Text="Review item effects, Gacha rewards and costs before spending. Find your orders in Purchase history and all activity in Game log."/>
+                                <TextBlock Style="{StaticResource Note}" Text="Restored missing English menu labels and updated in-game guides and notices."/>
+                            </StackPanel>
+                        </DockPanel>
+                        <Border Height="1" Margin="0,14" Background="{DynamicResource UiBorder}"/>
+                        <DockPanel>
                             <TextBlock Text="v1.0.4" Style="{StaticResource Version}" Foreground="{DynamicResource UiAccent}"/>
                             <StackPanel>
                                 <TextBlock Text="Faster first launch" Style="{StaticResource Heading}"/>
-                                <TextBlock Style="{StaticResource Note}" Text="The first English offline launch took 57.7% less time on our test PC, down from 177.9 to 75.2 seconds. These are medians of three fresh runs per version with downloads already on disk."/>
-                                <TextBlock Style="{StaticResource Note}" Text="The launcher installs prebuilt translations, menus and catalogs. It transfers new files to Android in verified batches. Online play can install 742 game files directly. Your saves and settings stay in place."/>
+                                <TextBlock Style="{StaticResource Note}" Text="English menus and dialogue now come ready to install. In testing, the first offline launch took 57.7% less time with downloads complete."/>
+                                <TextBlock Style="{StaticResource Note}" Text="Online setup downloads fewer files. Interrupted downloads can resume, and your saves and settings stay in place."/>
                             </StackPanel>
                         </DockPanel>
                         <Border Height="1" Margin="0,14" Background="{DynamicResource UiBorder}"/>

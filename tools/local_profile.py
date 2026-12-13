@@ -26,7 +26,7 @@ from local_card_enhancement import (
     CARD_ADD_PARAM, CARD_ADD_SKILL, COIN_ITEM_ID, PENDING_CARD_SKILL_SLOT, CardEnhancement, owned_cards,
 )
 from local_card_sale import CARD_SELL, PENDING_CARD_SALE, CardSale
-from local_costume_inventory import COSTUME_REWARD_RECEIPTS, EARNED_COSTUMES, CostumeInventory
+from local_costume_inventory import COSTUME_REWARD_RECEIPTS, CostumeInventory, progressive_inventory
 from local_friend_gacha import BUY_FRIEND_GACHA, PENDING_FRIEND_DRAW, buy_friend_gacha, friend_gacha_offers
 from local_custom_gacha import PENDING_CUSTOM_DRAW, is_custom_offer
 from local_costume_gacha import (
@@ -246,6 +246,23 @@ def gravure_item_key(row: Mapping[str, object]) -> str:
     return f"{row['kind']}:{row['item_id']}"
 
 
+def character_state(profiles, account: dict, original: dict) -> dict:
+    """Keep character progress and equipment in sync across the game and Club."""
+    character = int(original["character_id"])
+    key = str(character)
+    row = {**original, **account.get("character_selections", {}).get(key, {})}
+    if progressive_inventory(account):
+        for field in COMMUNICATION_ROUTES.values():
+            if row.get(field) and not profiles.available_selection(account, character, field, row[field]):
+                row[field] = 0
+    if profiles.affinity is not None:
+        points = profiles.affinity.points(account, key)
+        row.update(closeness=points, closeness_level=profiles.affinity.level(points))
+    if profiles.precious is not None:
+        row = profiles.precious.character_row(account, row)
+    return row
+
+
 def _credit_quest_awards(
     starter_replies: Mapping[str, dict],
     account: dict,
@@ -315,6 +332,7 @@ class LocalProfiles:
         precious: PreciousTime | None = None,
         friends: bool = False,
         communication_options: Mapping[str, Mapping[int, frozenset[int]]] | None = None,
+        costume_models: Mapping[int, tuple[int, ...]] | None = None,
         welcome_gift: bool = False,
         photo_contest: bool = False,
         photo_practice_locale: str | None = None,
@@ -349,12 +367,13 @@ class LocalProfiles:
                          live_settings=self.live_settings) if friends else None
         )
         self.communication_options = communication_options or {}
+        self.costume_models = costume_models or {}
         self.welcome_gift = welcome_gift
         self.photo_contest = photo_contest
         self.photo_practice = (LocalPhotoPractice(state_dir, english=photo_practice_locale == "en")
                                if photo_contest and photo_practice_locale is not None else None)
         self.timed_contest = LocalPhotoPractice(state_dir, english=friend_gacha_locale == "en") if photo_contest else None
-        self.preserve_guided_tutorial = preserve_guided_tutorial
+        self.preserve_guided_tutorial = preserve_guided_tutorial or self.store.progressive_start
         self.capacity_shop = capacity_shop
         self.shop_policy = shop_policy
         self.custom_gachas = None
@@ -377,6 +396,26 @@ class LocalProfiles:
             card["u_id"]: card["costume_id"] for card in all_profile_cards(self.starter_cards, profile)
             if card["u_id"] not in consumed
         }
+
+    def _character_costumes(self, account: dict, character: int) -> list[int]:
+        # A photograph consumes an outfit instance. Its owned card still
+        # represents an unlocked look for this character.
+        owned = {int(row["item_id"]) for row in self.wardrobe.rows(account) if int(row["kind"]) == 1}
+        owned.update(self._owned_card_costumes(account).values())
+        blocked = set(account.get("gravure_disabled", ()))
+        return [item for item in self.costume_records[character]["data"]["data"]
+                if item in owned and f"1:{item}" not in blocked]
+
+    def available_selection(self, account: dict, character: int, field: str, selection: int) -> bool:
+        if not progressive_inventory(account):
+            return True
+        if field == "background_master_id":
+            return any(int(row["kind"]) == 5 and int(row["item_id"]) == selection
+                       for row in self.wardrobe.rows(account))
+        return character in self.costume_records and any(
+            selection in self.costume_models.get(item, ())
+            for item in self._character_costumes(account, character)
+        )
 
     def _check_purchase(self, path: str, parameters: dict) -> None:
         # A cached shop or a retried request must never bypass the server's
@@ -676,7 +715,8 @@ class LocalProfiles:
             if self.friend_gacha_locale is not None and self.shop_policy.allows("friend_gacha_enabled"):
                 reply["data"]["data"].extend(friend_gacha_offers(parameters, english=self.friend_gacha_locale == "en"))
             if self.item_shop is not None and self.shop_policy.allows("item_shop_enabled"):
-                reply["data"]["data"].extend(self.item_shop.list(parameters))
+                limited = profile if self.store.server_economy else None
+                reply["data"]["data"].extend(self.item_shop.list(parameters, limited_account=limited))
             if self.custom_gachas is not None:
                 reply["data"]["data"].extend(self.custom_gachas.offers(profile, parameters))
             return encode_response(reply, key)
@@ -699,7 +739,8 @@ class LocalProfiles:
         if buy_shop_item or (has_item_shop_purchase and not has_ticket_exchange):
             with inventory_edit(self, user_id.lower(), path, parameters) as account:
                 stock = self.item_shop.current() if self.item_shop is not None else ()
-                reply = buy_item(account, common_balances(self.starter_replies, account), parameters, stock=stock)
+                reply = buy_item(account, common_balances(self.starter_replies, account), parameters,
+                                 stock=stock, limit_ssr=self.store.server_economy)
                 response = encode_response(reply, key)
             return response
 
@@ -734,6 +775,8 @@ class LocalProfiles:
             character_id = parameters.get("character_id")
             if type(character_id) is not int or character_id not in self.costume_records:
                 raise ProfileRequestError("unknown_character_id")
+            if progressive_inventory(profile):
+                return encode_response({"data": {"data": self._character_costumes(profile, character_id)}}, key)
             return encode_response(self.costume_records[character_id], key)
 
         if options is not None:
@@ -744,6 +787,8 @@ class LocalProfiles:
             if type(selection) is not int or selection not in options[character_id]:
                 raise ProfileRequestError("unavailable_character_selection")
             with inventory_edit(self, user_id.lower(), path, parameters) as account:
+                if not self.available_selection(account, character_id, communication_field, selection):
+                    raise ProfileRequestError("unavailable_character_selection")
                 selections = account.setdefault("character_selections", {})
                 selections.setdefault(str(character_id), {})[communication_field] = selection
             return encode_response({"data": {}}, key)
@@ -818,29 +863,13 @@ class LocalProfiles:
                         if account.get(field) == receipt:
                             account[field] = dict(receipt, card_read=True)
                     profile = account
-        if path == CARD_LIST and any(
-            profile.get(field) for field in (CREATED_CARDS, CARD_PHOTO_OVERRIDES, "consumed_cards", CARD_GROWTH)
-        ):
             return encode_response({"data": {"data": owned_cards(self.starter_cards, profile)}}, key)
         reply = self.starter_replies.get(path)
         if reply is not None:
             if path == CHARACTER_LIST:
-                selections = profile.get("character_selections", {})
-                if self.precious is not None or selections or self.affinity is not None:
-                    rows = []
-                    for original in reply["data"]["data"]:
-                        key_id = str(original["character_id"])
-                        row = dict(original, **selections.get(key_id, {}))
-                        if self.affinity is not None:
-                            points = self.affinity.points(profile, key_id)
-                            row.update(closeness=points, closeness_level=self.affinity.level(points))
-                        if self.precious is not None:
-                            row = self.precious.character_row(profile, row)
-                        rows.append(row)
-                    return encode_response({"data": {"data": rows}}, key)
-            if path == GRAVURE_ITEMS and (
-                profile.get("gravure_disabled") or profile.get("consumed_costumes") or profile.get(EARNED_COSTUMES)
-            ):
+                rows = [character_state(self, profile, row) for row in reply["data"]["data"]]
+                return encode_response({"data": {"data": rows}}, key)
+            if path == GRAVURE_ITEMS:
                 return encode_response({"data": {"data": self.wardrobe.rows(profile)}}, key)
             if path == PROFILE:
                 pending_capacity = profile.get(PENDING_CAPACITY_PURCHASE) if self.capacity_shop else None

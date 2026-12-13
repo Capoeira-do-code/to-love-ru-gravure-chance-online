@@ -20,9 +20,10 @@ SCOPES = ("progress", "characters", "cards", "gallery", "inventory", "equipment"
 THEMES = ("sakura", "ocean", "sunset", "mint", "night", "lemon")
 COLORS = ("cream", "lilac", "pink", "blue", "mint", "peach")
 DEFAULT = {"theme": "sakura", "bio": "", "stickers": [], "revision": 0,
-           "privacy": {section: "private" for section in SCOPES}}
+           "privacy": {section: "public" for section in SCOPES}}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS pages (owner TEXT PRIMARY KEY, body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS club_migrations (name TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL,
     caption TEXT NOT NULL, data BLOB NOT NULL, thumb BLOB NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS photo_owner ON photos(owner,id);
@@ -54,6 +55,27 @@ CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY AUTOINCREMENT, club INT
     ON DELETE CASCADE, sender TEXT NOT NULL, body TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS recent ON posts(club,id);
 """ + community.SCHEMA
+
+
+def initialize_database(db):
+    """Run before the first Club request or native reward, whichever comes first."""
+    db.executescript(SCHEMA)
+    with db:
+        if not db.execute("INSERT OR IGNORE INTO club_migrations VALUES('photo-pages-v1')").rowcount:
+            return
+        # An unsaved page could already contain private photos or rewards.
+        # Keep those private and preserve every explicitly saved preference.
+        legacy = dict(DEFAULT, privacy=dict.fromkeys(SCOPES, "private"))
+        db.execute("""INSERT OR IGNORE INTO pages(owner,body)
+                      SELECT owner,? FROM (SELECT owner FROM game_photos UNION SELECT owner FROM feed)""",
+                   (json.dumps(legacy),))
+        # Old versions deleted the feed row when its owner hid a post.
+        # Restore its discussion target without listing it.
+        restored = db.execute("""INSERT INTO feed(owner,created,kind,photo)
+            SELECT p.owner,p.created,9,p.id FROM game_photos p
+            LEFT JOIN feed f ON f.photo=p.id WHERE f.id IS NULL RETURNING id""").fetchall()
+        db.executemany("INSERT INTO hidden_photos VALUES(?)", restored)
+
 
 def _number(value, low=1, high=2**31 - 1):
     if type(value) is not int or not low <= value <= high:
@@ -262,7 +284,7 @@ class PlayerClub:
         if isinstance(identity, dict):
             return identity
         viewer = identity
-        if not viewer and op not in ("welcome", "profile", "people", "ranking", "media", "groups", "group", "icons", "topTrades", "topPhotos", "feed"):
+        if not viewer and op not in ("welcome", "profile", "people", "ranking", "media", "groups", "group", "icons", "topTrades", "topPhotos", "feed", "photo"):
             return {"signedOut": True, "error": "Connect your player account first."}
         if viewer:
             self.social.friends.note_activity(viewer)
@@ -288,7 +310,7 @@ class PlayerClub:
         with closing(sqlite3.connect(self.file, timeout=3)) as db, db:
             db.execute("PRAGMA foreign_keys=ON")
             if not self.initialized:
-                db.executescript(SCHEMA)
+                initialize_database(db)
                 self.initialized = True
             yield db
 
@@ -312,12 +334,17 @@ class PlayerClub:
             return {"icons": icons}
         if viewer:
             path, account = entries[viewer]
+            if op in ("gameLog", "purchaseHistory"):
+                from local_activity import club_history
+                return club_history(social.store, viewer, path, account, args, purchases=op == "purchaseHistory")
             if op in ("shop", "buy"):
                 order = {"action": "coin_shop"}
                 if op == "buy":
                     order = {"action": "buy_item", **{k: args.get(k) for k in ("offer", "quantity", "receipt")}}
                 return social._coin_shop(viewer, path, account, order)
             if op in ("gems", "claim"):
+                if op == "claim" and args.keys() != {"amount", "receipt"}:
+                    raise AccountError("Only free gem claims are supported.")
                 order = {"action": "gems"} if op == "gems" else {
                     "action": "buy_gems", "amount": args.get("amount"), "receipt": args.get("receipt")}
                 result = gem_request(account, social.defaults, social.settings.read(), order, enabled=social.purchases_enabled)
@@ -480,9 +507,7 @@ class PlayerClub:
                 result["page"]["wallpaperId"] = page["wallpaperId"]
                 if "wallpaperCrop" in page:
                     result["page"]["wallpaperCrop"] = page["wallpaperCrop"]
-            result["photos"] = [{"id": i, "source": "game", "caption": caption, "created": t}
-                                for i, caption, t in db.execute(
-                                    "SELECT id,caption,created FROM game_photos WHERE owner=? ORDER BY id DESC", (target,))]
+            result["photos"] = community.gallery(db, target, viewer)
         if "friends" in allowed:
             result["friends"] = [person(c) for c in accounts if relation(target, c) == "friend"]
         if "groups" in allowed:
@@ -507,6 +532,10 @@ class PlayerClub:
                 "WHERE c.owner=?", (target,)).fetchall()
             keys = game.shot_keys(self.profiles, accounts[target], {uid for uid, _, _ in links})
             images = {uid: photo for uid, photo, scene in links if keys.get(uid) == scene}
+            mapped = {photo: uid for uid, photo in images.items()}
+            for picture in result["photos"]:
+                if picture["id"] in mapped:
+                    picture["card"] = mapped[picture["id"]]
             for row in result["cards"] + result["gallery"]:
                 if row["id"] in images:
                     row["hasPhoto"] = True

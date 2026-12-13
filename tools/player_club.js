@@ -6,7 +6,7 @@
     modal = $("modal"),
     dialog = $("dialog");
   const money = (n) => Number(n || 0).toLocaleString("en-US"),
-    when = (t) => new Date(t * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    when = (t) => new Date(t * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
   const themes = ["sakura", "ocean", "sunset", "mint", "night", "lemon"],
     colors = {
       cream: "#fff1ad",
@@ -67,6 +67,14 @@
   const paths = {
     pin: "m14 3 7 7-3 1-4 4-1 5-9-9 5-1 4-4z M8 16l-6 6",
     options: "M5 12h.2M12 12h.2M19 12h.2",
+    back: "M20 12H4m7-7-7 7 7 7",
+    expand: "M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5",
+    receipt: "M5 3l2 1.5L9.5 3 12 4.5 14.5 3 17 4.5 19 3v18l-2-1.5-2.5 1.5-2.5-1.5L9.5 21 7 19.5 5 21zM9 9h6m-6 4h6",
+    world: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-5.3 5.2-5.3 14.8 0 20 5.3-5.2 5.3-14.8 0-20Z",
+    check: "m5 12 4 4L19 6",
+    note: "M4 3h16v12l-6 6H4ZM14 21v-6h6M8 8h8m-8 4h5",
+    spark: "m10 3 2.5 6.5L19 12l-6.5 2.5L10 21l-2.5-6.5L1 12l6.5-2.5ZM19 2v5m-2.5-2.5h5M20 17v4m-2-2h4",
+    star: "m12 2 3 6.7 7 .9-5.2 5 1.3 7-6.1-3.5-6.1 3.5 1.3-7L2 9.6l7-.9Z",
     refresh: "M20 5v5h-5M4 19v-5h5M4.6 9a8 8 0 0 1 15-1l.4 2M4 14l.4 2a8 8 0 0 0 15-1",
   };
   const E = (tag, cls = "", ...kids) => {
@@ -112,6 +120,65 @@
       }
     };
     return b;
+  }
+  function iconButton(label, glyph, action, cls = "icon-button") {
+    const button = B("", action, cls, glyph);
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    return button;
+  }
+  // The same attached menu works in an embedded WebView and in a browser.
+  let dismissActions = null;
+  function actionMenu(label, makeActions) {
+    const button = iconButton(label, "options", async () => {
+      const wasOpen = button.getAttribute("aria-expanded") === "true";
+      dismissActions?.();
+      if (wasOpen) return;
+      const menu = D("action-list");
+      button.setAttribute("aria-expanded", true);
+      const close = () => {
+        menu.remove();
+        button.setAttribute("aria-expanded", false);
+        document.removeEventListener("pointerdown", outside, true);
+        document.removeEventListener("focusin", outside);
+        document.removeEventListener("keydown", keys, true);
+        window.removeEventListener("resize", close);
+        window.removeEventListener("scroll", close);
+        if (dismissActions === close) dismissActions = null;
+      };
+      const outside = e => { if (!menu.contains(e.target) && !button.contains(e.target)) close(); };
+      const keys = e => {
+        if (e.key === "Escape") {
+          e.preventDefault(); e.stopPropagation(); close(); button.focus();
+        }
+        if (["ArrowDown","ArrowUp"].includes(e.key)) {
+          e.preventDefault();
+          const buttons = [...menu.children];
+          buttons[(buttons.indexOf(document.activeElement)+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length]?.focus();
+        }
+      };
+      dismissActions = close;
+      document.addEventListener("pointerdown", outside, true);
+      document.addEventListener("focusin", outside);
+      document.addEventListener("keydown", keys, true);
+      window.addEventListener("resize", close);
+      window.addEventListener("scroll", close);
+      try {
+        const actions = await makeActions();
+        if (!button.isConnected || dismissActions !== close) return close();
+        for (const [name, glyph, act, style] of actions.filter(Boolean)) {
+          menu.append(B(name, () => { close(); return act(); }, style || "", glyph));
+        }
+        document.body.append(menu);
+        const box = button.getBoundingClientRect();
+        menu.style.left = Math.max(10, Math.min(innerWidth-menu.offsetWidth-12, box.right-menu.offsetWidth))+"px";
+        const top = box.bottom + 6 + menu.offsetHeight <= innerHeight ? box.bottom+6 : box.top-menu.offsetHeight-6;
+        menu.style.top = Math.max(10, Math.min(innerHeight-menu.offsetHeight-10,top))+"px";
+        menu.firstElementChild?.focus({preventScroll:true});
+      } catch (e) { close(); throw e; }
+    }, "icon-button overflow-actions");
+    button.setAttribute("aria-expanded","false");
+    return button;
   }
   function field(name, type = "text", max = 50) {
     const el = E("input");
@@ -164,6 +231,7 @@
   function show(name, ...body) {
     $("toast").hidden = true;
     dialog.classList.toggle("wide", name === "Your draw");
+    dialog.classList.remove("cinema", "checkout", "rates");
     const x = B("×", () => dialog.close(), "close");
     x.setAttribute("aria-label", "Close dialog");
     const heading = h(name);
@@ -308,8 +376,10 @@
     return readingPhotos.get(key);
   }
   function drainPhotoQueue() {
-    for (const el of photoQueue) {
-      if (busyPhotos >= 2) return;
+    // Load the photos in posts before repeated profile pictures and sidebar thumbnails.
+    const priority = el => el.matches(".feed-photo, .piece.photo, .photo-open .photo") ? 0 : 1;
+    for (const el of [...photoQueue].sort((a,b)=>priority(a)-priority(b))) {
+      if (busyPhotos >= (host ? 2 : 4)) return;
       photoQueue.delete(el);
       if (!el.isConnected) continue;
       busyPhotos++;
@@ -393,7 +463,7 @@
     const nav = $("nav");
     nav.replaceChildren();
     const add = (id, text, glyph = id) => {
-      const active = ({group:"groups",sell:"market",coins:"shop"}[screen] || screen) === id;
+      const active = ({group:"groups",sell:"market",coins:"shop",photo:"gallery"}[screen] || screen) === id;
       const btn = B(text, () => go(id), active ? "on" : "", glyph);
       btn.dataset.tab = id;
       if (active) btn.setAttribute("aria-current", "page");
@@ -492,7 +562,7 @@
   }
   function route() {
     if (!host && location.hash) {
-      const m = location.hash.match(/^#(profile|group)\/([0-9]{1,10})$/);
+      const m = location.hash.match(/^#(profile|group|photo)\/([0-9]{1,10})$/);
       if (m) return go(m[1], Number(m[2]));
     }
     if (club.openGallery && me) return go("gallery");
@@ -509,6 +579,7 @@
   }
   async function go(where, ...args) {
     if (draft && !window.confirm("Discard your unsaved changes?")) return;
+    dismissActions?.();
     menu(false);
     draft = false;
     dialog.close();
@@ -526,13 +597,14 @@
     navigation();
     window.scrollTo(0, 0);
     if (!host) {
-      const hash = (where === "profile" || where === "group") && args[0] ? "#" + where + "/" + args[0] : "";
-      history.replaceState(null, "", location.pathname + hash);
+      const hash = (where === "profile" || where === "group" || where === "photo") && args[0] ? "#" + where + "/" + args[0] : "";
+      history.replaceState(where === "photo" ? history.state : null, "", location.pathname + hash);
     }
     main.replaceChildren(D("loading", "Loading…"));
     try {
       const view = await {
         profile,
+        photo: photoPage,
         gallery,
         inventory,
         activity,
@@ -645,8 +717,6 @@
     document.body.classList.toggle("studio", studio);
     $("appearance").title = studio ? "Switch to Sakura (dark)" : "Switch to Studio (light)";
     $("appearance").setAttribute("aria-label", $("appearance").title);
-    if (main.querySelector(".stock:not([data-layout])"))
-      main.querySelectorAll(".view-mode button").forEach(b=>b.setAttribute("aria-pressed",b.classList.contains(studio?"list":"grid")));
     document.querySelectorAll("[data-studio]").forEach((el) => {
       const current = el.dataset.studio === String(studio);
       el.classList.toggle("on", current);
@@ -691,7 +761,7 @@
         p.page.bio ? D("bio", p.page.bio) : null,
         D("identity", D(a.online ? "dot live" : "dot"), offline ? "Offline save" : a.online ? "Online" : "Offline",
           q?.playSeconds != null ? row(icon("clock"), played) : null,
-          !offline ? E("span", "code", "ID " + a.code) : null)),
+          !offline ? B("ID " + a.code, () => copyText(String(a.code)), "code", "link") : null)),
       own ? B("Change cover", () => choosePhoto(p, "wallpaper"), "btn", "image")
           : friendship(a, () => go("profile", a.code)));
     if (p.page.wallpaperId) {
@@ -839,7 +909,12 @@
       body.dataset.scope = scope;
       followTab(bar);
       const data = p[scope];
-      if (scope === "wall") body.append(board(p.page, p.person));
+      if (scope === "wall") {
+        const area = board(p.page, p.person);
+        if (p.mine && !offline)
+          area.append(iconButton("Edit pinboard", "edit", () => edit(p), "board-edit"));
+        body.append(area);
+      }
       else if (scope === "gallery") body.append(photos(p));
       else if (scope === "friends")
         body.append(...(data.length ? data.map((a) => person(a)) : [D("empty", "No friends yet.")]));
@@ -885,10 +960,10 @@
     const p = await api("profile", code ? { code } : {});
     return [
       title("Profile", ...(p.mine && !offline ? [
-        B("Edit profile", () => edit(p), "btn", "edit"),
+        B("Edit profile", () => edit(p), "btn primary", "edit"),
         B("Privacy", () => go("privacy"), "btn", "privacy")] : [])),
       profileHero(p),
-      tabs(p, first || (!p.page.stickers?.length && !p.page.wallpaperId && p.mine ? "characters" : "wall")),
+      tabs(p, first || (!p.page.stickers?.length && !p.page.wallpaperId ? (!p.mine && (p.photos?.length || p.gallery?.length) ? "gallery" : "characters") : "wall")),
     ];
   }
   async function gallery() {
@@ -961,7 +1036,8 @@
     if (p && a.hasPhoto) {
       // The image and parameters are one saved shot. Never open a gallery picker here.
       info.firstElementChild.remove();
-      const shot = B("", () => preview(p, a.id, name, "card"), "scene-shot");
+      const shot = B("", () => screen === "photo" ? fullPhoto(main.querySelector(".photo-stage img").src,name) :
+        preview(p,a.id,name,"card"), "scene-shot");
       shot.setAttribute("aria-label", "View full photo");
       shot.dataset.photo = JSON.stringify({code:p.person.code, id:a.id, source:"card", thumbnail:false});
       shot.append(hint("Loading photo…"));
@@ -1075,80 +1151,172 @@
     box.dataset.photo = JSON.stringify({ code: person.code, id, source, thumbnail: true });
     return box;
   }
-  async function preview(p, id, caption, source = "game") {
-    const uri = await loadPhoto({ code: p.person.code, id, source });
+  function dateLabel(seconds) {
+    return seconds ? new Date(seconds * 1000).toLocaleDateString("en-GB",{month:"short",day:"numeric",year:"numeric"}) : "";
+  }
+  function relativeTime(seconds) {
+    const age = Math.max(0, Date.now()/1000-seconds);
+    const time = E("time","",age < 60 ? "Just now" : age < 3600 ? Math.floor(age/60)+"m ago" :
+      age < 86400 ? Math.floor(age/3600)+"h ago" : age < 604800 ? Math.floor(age/86400)+"d ago" : dateLabel(seconds));
+    time.dateTime = new Date(seconds * 1000).toISOString();
+    time.title = when(seconds);
+    return time;
+  }
+  function fullPhoto(uri, name) {
     const img = E("img");
     img.src = uri;
-    img.alt = caption;
-    const actions = row();
-    if (source === "game") {
-      const card = p.cards?.find(c => c.photoId === id);
-      if (card) actions.append(B("Card details", () => inspect(card,-1,p), "btn", "gallery"));
+    img.alt = name;
+    show(name, img);
+    dialog.classList.add("cinema");
+  }
+  let photoReturn = null;
+  async function preview(p, id, caption, source = "game") {
+    if (offline) return fullPhoto(await loadPhoto({code:p.person.code,id,source}), caption || "Photo");
+    if (source === "card") {
+      const match = p.photos?.find(pic => pic.card === id);
+      if (!match) return fullPhoto(await loadPhoto({code:p.person.code,id,source}), caption);
+      id = match.id;
     }
-    if (p.mine && source === "game") {
-      for (const [key, name] of [["avatar", "profile picture"], ["wallpaper", "wallpaper"]]) {
-        const used = p.page[key+"Id"] === id;
-        actions.append(B((used ? "Crop " : "Set as ") + name, () => cropPhoto(p, key, id)));
-        if (used) actions.append(B("Remove " + name, () => saveCrop(p, key)));
+    await openPhoto(id);
+  }
+  async function openPhoto(id, focusComment = false) {
+    if (draft && !window.confirm("Discard your unsaved changes?")) return;
+    draft = false;
+    if (screen !== "photo") {
+      photoReturn = {screen,args:lastArgs,y:window.scrollY};
+      if (!host) {
+        history.replaceState({clubReturn:photoReturn}, "", location.href);
+        history.pushState({fromClub:true}, "", location.pathname+"#photo/"+id);
       }
-      actions.append(
-        B(
-          "Pin to page",
-          () => {
-            dialog.close();
-            edit(p, id);
-          },
-          "btn primary",
-        ),
-        B(
-          "Delete photo",
-          () =>
-            confirm(
-              "Delete this photo?",
-              "It will also be unpinned from your page.",
-              "Delete",
-              async () => {
-                await api("deletePhoto", { id });
-                await welcome();
-                go("gallery");
-              },
-              "remove",
-            ),
-          "btn remove",
-        ),
-      );
     }
-    show(caption || "Photo", img, actions);
+    await go("photo",id);
+    if (focusComment) main.querySelector(".write input")?.focus();
+  }
+  function photoMenu(pic, profile, entry) {
+    const id = pic.id;
+    return actionMenu("Photo options", async () => {
+      const mine = profile?.mine ?? entry?.mine;
+      const p = profile || (mine ? await api("profile") : null);
+      const card = entry?.card || p?.cards?.find(c => c.photoId === id || c.id === pic.card);
+      const items = [];
+      if (card) items.push(["Card details","gallery",()=>inspect(card,-1,p || {person:entry.author})]);
+      if (!host) items.push(["Copy photo link","link", async () => {
+        await copyText(location.origin+location.pathname+"#photo/"+id);
+        toast("Photo link copied. Gallery privacy still applies.");
+      }]);
+      items.push(["View full size","expand",async () => {
+        const uri = await loadPhoto({code:(p?.person || entry.author).code,id});
+        fullPhoto(uri, card?.name || pic.caption || "Photo");
+      }]);
+      if (mine) {
+        for (const [key,name,glyph] of [["avatar","profile picture","profile"],["wallpaper","cover","image"]]) {
+          const used = p.page[key+"Id"] === id;
+          items.push([(used ? "Crop " : "Set as ")+name,glyph,()=>cropPhoto(p,key,id)]);
+          if (used) items.push(["Remove "+name,"close",()=>saveCrop(p,key)]);
+        }
+        items.push(["Pin to page","pin",()=>edit(p,id)]);
+        if (entry?.listed) items.push(["Remove from feed","feed",()=>hideEvent(entry,()=>go("photo",id))]);
+        items.push(["Delete photo","trash",()=>confirm("Delete this photo?",
+          "This removes the photo from your gallery, pinboard and feed, including its likes and comments. Your in-game card will stay in your collection.",
+          "Delete",async () => {await api("deletePhoto",{id}); await welcome(); await go("gallery");}, "remove"),"remove"]);
+      }
+      return items;
+    });
+  }
+  async function photoPage(id) {
+    const entry = await api("photo",{id});
+    const who = entry.author, card = entry.card;
+    const caption = card?.name || (entry.caption !== "Photo card" ? entry.caption : null) || "Photo #"+id;
+    const back = B("Back",async () => {
+      if (!host && history.state?.fromClub) return history.back();
+      if (photoReturn) {
+        const saved = photoReturn;
+        await go(saved.screen,...saved.args);
+        window.scrollTo(0,saved.y);
+      } else if (entry.mine) await go("gallery");
+      else await go("profile",who.code,"gallery");
+    },"btn link","back");
+    const uri = await loadPhoto({code:who.code,id});
+    const imageView = B("",()=>fullPhoto(uri,caption),"photo-stage");
+    imageView.setAttribute("aria-label","View full photo");
+    image(imageView,uri);
+    imageView.firstChild.alt = caption;
+    imageView.style.setProperty("--shot","url("+uri+")");
+    imageView.append(D("expand-shot",icon("expand")));
+    const header = D("shot-header", avatar(who),
+      D("grow",profileLink(who),D("shot-time",relativeTime(entry.time))),
+      photoMenu({id,caption},null,entry));
+    const meta = D("shot-title",h(caption,1));
+    if (card) {
+      const line = B("",()=>inspect(card,-1,{person:who,mine:entry.mine}),"shot-card");
+      line.append(art(-1,card.characterId,"sm"),D("grow",E("b","",card.character||"Card details"),
+        hint([card.outfitName,card.level ? "Lv. "+card.level : ""].filter(Boolean).join(" · "))),icon("arrow"));
+      meta.append(line);
+    }
+    if (entry.mine && !entry.listed) meta.append(hint("Hidden from Feed. People who can see your gallery can still view this photo."));
+    return [D("shot-nav",back,B("View profile",()=>go("profile",who.code,"gallery"),"btn link","profile")),
+      D("photo-page",imageView,D("photo-info",header,meta,conversation(entry,true)))];
   }
   function photos(p) {
-    const view = stack(),
-      pictures = D("gallery");
-    if (p.mine && !offline)
-      view.append(
-        D(
-          "row apart",
-          hint((p.photos?.length || 0) + " / 60 saved  ·  " + access[p.page.privacy.gallery]),
-          hint("In-game photos save automatically."),
-          B("Refresh gallery", () => go("gallery"), "btn", "gallery"),
-        ),
-      );
-    const add = (a, kind) => {
-      const text = a.caption || a.name || "Photo",
-        btn = B("", () => preview(p, a.id, text, kind), "photo");
-      btn.append(photoBox(p.person, a.id, kind), E("b", "", text));
-      pictures.append(btn);
+    const view = D("gallery-view");
+    const images = offline ? (p.gallery || []).filter(a=>a.hasPhoto) : p.photos || [];
+    const scenes = (p.gallery || []).filter(a=>!a.hasPhoto);
+    const tabs = D("chips"), body = D("gallery-body");
+    const galleryGrid = D("photo-grid");
+    const visibility = p.mine && !offline ? B(access[p.page.privacy.gallery],()=>go("privacy"),"btn link",
+      p.page.privacy.gallery==="public"?"world":"privacy") : null;
+    const order = pick("Photo order",{new:"Newest first",old:"Oldest first",likes:"Most liked"});
+    const sort = () => {
+      const items = [...images];
+      if (order.value==="old") items.reverse();
+      if (order.value==="likes") items.sort((a,b)=>(b.likes||0)-(a.likes||0));
+      galleryGrid.replaceChildren();
+      for (const pic of items) {
+        const card = offline ? pic : p.cards?.find(c => c.id===pic.card || c.photoId===pic.id);
+        const title = card?.name || pic.name || (pic.caption!=="Photo card" && pic.caption) || "Photo #"+pic.id;
+        const open = B("",()=>preview(p,pic.id,title,offline?"card":"game"),"photo photo-open");
+        open.setAttribute("aria-label","Open "+title);
+        open.append(photoBox(p.person,pic.id,offline?"card":"game"));
+        const meta = D("photo-meta",D("grow",E("strong","",title),hint(dateLabel(pic.created||pic.createdAt) || card?.character || "")),
+          offline ? null : photoMenu(pic,p));
+        const social = pic.event && !offline ? D("photo-actions",reactionButton(pic,"react",{event:pic.event}),
+          B(money(pic.count),()=>openPhoto(pic.id,true),"like","chat")) : null;
+        if (social) social.lastElementChild.setAttribute("aria-label","Comments · "+pic.count);
+        galleryGrid.append(E("article","photo-tile",open,meta,social));
+      }
+      watch(galleryGrid);
     };
-    for (const a of p.photos || []) add(a, "game");
-    if (offline) for (const a of p.gallery || []) if (a.hasPhoto) add(a, "card");
-    if (pictures.childElementCount) view.append(pictures);
-    else view.append(D("empty", offline ? "No photos saved on this device." : "No photos here yet."));
-    const scenes = (p.gallery || []).filter((a) => !a.hasPhoto);
-    if (scenes.length)
-      view.append(
-        h("Saved scenes"),
-        hint("Only the settings were saved for these scenes."),
-        collection("gallery", scenes, p),
-      );
+    order.onchange=sort;
+    function select(key) {
+      for (const btn of tabs.children) {
+        btn.classList.toggle("on",btn.dataset.tab===key);
+        btn.setAttribute("aria-pressed",btn.dataset.tab===key);
+      }
+      if (key==="photos") {
+        sort();
+        const actions = D("row", visibility, images.length>1&&!offline ? order : null,
+          p.mine&&!offline ? iconButton("Refresh gallery","refresh",()=>go("gallery")) : null);
+        const summary = p.mine && !offline ? D("gallery-summary",
+          E("b","",images.length+" / 60 saved"),hint("In-game photos save automatically.")) :
+          hint(money(images.length)+(images.length===1?" photo":" photos"));
+        body.replaceChildren(D("row apart",summary,actions),images.length?galleryGrid:
+          D("gallery-empty",icon("camera"),h("No photos yet"),hint(p.mine && !offline ?
+            "Open Card Details in the game and use Share to add a photo to your gallery." : "Saved photos will appear here.")));
+      } else {
+        body.replaceChildren(hint("These scenes have camera settings and equipment saved, but no image yet."),
+          collection("gallery",scenes,p));
+      }
+      watch(body);
+    }
+    for (const [key,name,count] of [["photos","Photos",images.length],["scenes","Saved scenes",scenes.length]]) {
+      if (key==="scenes"&&!count) continue;
+      const b=B(name,()=>select(key),"",key==="photos"?"gallery":"camera");
+      b.dataset.tab=key;
+      b.append(E("span","tab-count",money(count)));
+      tabs.append(b);
+    }
+    view.append(tabs,body);
+    select(images.length || !scenes.length || !offline ? "photos" : "scenes");
     return view;
   }
   function layout(box, item) {
@@ -1157,10 +1325,28 @@
     const ratio = item.kind === "photo" ? 1 : 1 / 1.18;
     box.style.top = ((100 - Math.min(95, item.size * 1.62 * ratio)) * item.y) / 1000 + "%";
     box.style.transform = "rotate(" + item.tilt + "deg)";
-    box.style.backgroundColor = item.kind === "photo" ? "white" : colors[item.color];
-    if (item.kind === "stamp") box.style.fontSize = item.size * 0.7 + "cqw";
-    if (item.kind === "note")
-      box.style.fontSize = item.size / Math.max(7, Math.sqrt(item.text.length * 1.45)) + "cqw";
+    box.style.setProperty("--paper", colors[item.color] || colors.lilac);
+    if (item.kind === "stamp") box.style.fontSize = item.size * .52 + "cqw";
+    if (item.kind === "note") {
+      const length = Array.from(item.text).reduce((n,c) => n + (c.charCodeAt(0)>255 ? 1.65 : 1),0);
+      box.style.fontSize = item.size / Math.max(9, Math.sqrt(length * 1.95)) + "cqw";
+      box.style.padding = item.size * .09 + "cqw";
+    }
+  }
+  // Coordinates use the free space around each piece, not the entire canvas.
+  function arrangeBoard(pieces) {
+    const count = pieces.length, cols = Math.min(count, Math.ceil(Math.sqrt(count * 1.62)));
+    if (!cols) return;
+    const rows = Math.ceil(count / cols), cell = Math.min(94 / cols, 57 / rows);
+    pieces.forEach((s, i) => {
+      const size = Math.min(s.kind === "stamp" ? 18 : 42, Math.max(12, Math.floor(cell * .92)));
+      const height = size * 1.62 / (s.kind === "photo" ? 1 : 1.18);
+      const r = Math.floor(i / cols), c = i % cols;
+      const centerX = 50 + (c - (Math.min(cols, count - r * cols) - 1) / 2) * cell;
+      const centerY = 50 + (r - (rows - 1) / 2) * cell * 1.62;
+      Object.assign(s, {size, tilt:0,
+        x:Math.round((centerX-size/2)*1000/(100-size)), y:Math.round((centerY-height/2)*1000/(100-height))});
+    });
   }
   function board(page, p, select) {
     const area = D("pinboard");
@@ -1173,10 +1359,19 @@
     }
     if (!page.stickers.length && !page.wallpaperId)
       area.append(
-        D("welcome", icon("edit"), h(select ? "Add your first decoration" : p.name + "'s page", 1)),
+        D("welcome", icon("pin"), h(select ? "Pin a favorite photo or write a note" : "No pins yet", 2)),
       );
     page.stickers.forEach((s, i) => {
-      const n = s.kind === "photo" ? photoBox(p, s.id) : D(s.kind, s.text);
+      const symbol = s.kind === "stamp" && s.text.startsWith("@") ? s.text.slice(1) : "";
+      const n = s.kind === "photo" ? photoBox(p, s.id) :
+        D(s.kind, symbol && (Object.hasOwn(paths,symbol) || Object.hasOwn(glyphs,symbol))
+          ? icon(symbol) : E("span","",s.text));
+      if (!select && s.kind === "note") {
+        n.tabIndex = 0;
+        n.role = "button";
+        n.onclick = () => show("Note by " + p.name, D("wrap",s.text));
+        n.onkeydown = e => { if (["Enter"," "].includes(e.key)) { e.preventDefault(); n.click(); } };
+      }
       n.classList.add("piece");
       layout(n, s);
       area.append(n);
@@ -1229,10 +1424,11 @@
       } else if (s.kind === "photo") {
         n.tabIndex = 0;
         n.role = "button";
-        n.style.cursor = "zoom-in";
-        n.onclick = () => preview({ person: p }, s.id, "Photo").catch(fail);
+        n.style.cursor = "pointer";
+        n.onclick = () => openPhoto(s.id).catch(fail);
+        n.setAttribute("aria-label","Open pinned photo");
         n.onkeydown = (e) => {
-          if (e.key === "Enter") n.click();
+          if (["Enter"," "].includes(e.key)) { e.preventDefault(); n.click(); }
         };
       }
     });
@@ -1258,8 +1454,8 @@
   function edit(p, photoId) {
     const page = structuredClone(p.page),
       bio = E("textarea"),
-      stage = D(""),
-      tools = row(),
+      stage = D("board-stage"),
+      tools = D("row board-tools"),
       buttons = row();
     bio.value = page.bio;
     bio.maxLength = 200;
@@ -1269,7 +1465,7 @@
       const area = board(page, p.person, select);
       stage.replaceChildren(area);
       watch(stage);
-      tools.replaceChildren(hint("Choose a decoration to resize or rotate it."));
+      tools.replaceChildren(hint("Select a pin to change its size, rotation or layer."));
       if (index != null && page.stickers[index]) select(index, area.querySelectorAll(".piece")[index]);
     }
     function select(i, el) {
@@ -1328,14 +1524,14 @@
       );
     }
     function add(item) {
-      if (page.stickers.length >= 24) throw Error("Your page already has 24 decorations.");
+      if (page.stickers.length >= 24) throw Error("Your pinboard already has 24 pins.");
       const n = page.stickers.length;
       page.stickers.push({
-        x: [70, 860, 490, 810, 120][n % 5],
-        y: [100, 240, 610, 870, 880][n % 5],
-        size: item.kind === "stamp" ? 16 : 29,
-        tilt: n % 2 ? 4 : -4,
-        color: "cream",
+        x: [75, 500, 925][n % 3],
+        y: [100, 900, 500][Math.floor(n / 3) % 3],
+        size: item.kind === "stamp" ? 15 : 26,
+        tilt: 0,
+        color: "lilac",
         ...item,
       });
       dialog.close();
@@ -1347,7 +1543,7 @@
       text.value = s?.text || "";
       text.placeholder = "Type a message";
       show(
-        "Sticky note",
+        "Pinboard note",
         text,
         B(
           "Pin note",
@@ -1364,13 +1560,16 @@
       );
     }
     buttons.append(
-      B("Add note", () => note(), "btn primary"),
+      B("Add note", () => note(), "btn", "note"),
+      B("Arrange", () => { arrangeBoard(page.stickers); repaint(); }, "btn", "grid"),
       B("Sticker", () =>
         show(
           "Stickers",
-          row(
+          D("stamp-picker",
+            ...["star","spark","camera","gems","image","gift","gacha","pin","shirt","chat"].map(name =>
+              iconButton(name, name, () => add({kind:"stamp",text:"@"+name}))),
             ...["♥", "★", "🎀", "🌸", "🎵", "💎", "👑", "💌", "⭐", "🐾", "🍓", "🌙", "✨", "🎮"].map((t) =>
-              B(t, () => add({ kind: "stamp", text: t })),
+              B(t, () => add({ kind: "stamp", text: t }),"icon-button"),
             ),
           ),
         ),
@@ -1384,7 +1583,7 @@
           grid.append(b);
         }
         show("Choose a photo", grid);
-      }),
+      }, "btn primary", "pin"),
     );
     const save = B(
       "Save page",
@@ -1405,7 +1604,7 @@
     draft = true;
     main.replaceChildren(
       title(
-        "Edit my page",
+        "Edit profile",
         B("Cancel", () => {
           draft = false;
           go("profile");
@@ -1413,13 +1612,12 @@
         save,
       ),
       D(
-        "panel stack",
-        E("label", "", "Public introduction"),
-        bio,
-        palette(page.theme, (v) => {
+        "panel bio-editor",
+        E("label", "", "Public introduction",bio),
+        D("stack", "Pinboard theme",palette(page.theme, (v) => {
           page.theme = v;
           stage.firstChild.dataset.theme = v;
-        }),
+        })),
       ),
       D("row apart", buttons, hint("Drag to arrange · Arrow keys for small moves")),
       tools,
@@ -1442,6 +1640,8 @@
       page = p.page,
       list = stack();
     const all = pick("All sections", { "": "Choose visibility", ...access }, "");
+    const visibilities = new Set(Object.values(page.privacy));
+    if (visibilities.size === 1) all.value = [...visibilities][0];
     all.onchange = () => {
       if (!all.value) return;
       for (const input of list.querySelectorAll("select")) {
@@ -1494,7 +1694,7 @@
       ),
       D(
         "panel",
-        "Your name, friend code, online status and introduction are public. Photos on your pinboard also require gallery access. Messages stay between friends. Group posts are visible to group members.",
+        "Everyone includes visitors without an account. New profiles start with all sections visible. Your wallet, game log, purchase history and private messages stay private. A pinned photo also requires access to your gallery.",
       ),
       D("lineitem bulk", D("grow", h("All sections", 3), hint("Set every section at once, then save.")), all),
       list,
@@ -1502,7 +1702,7 @@
   }
   async function people(ranking) {
     const search = field("Name or friend code", "search"),
-      list = stack(),
+      list = ranking || me ? stack() : D("player-directory"),
       stats = hint(""),
       pager = row();
     search.className = "grow";
@@ -1536,8 +1736,10 @@
               "stack",
               E("small", "", "TO LOVE RU   /   GRAVURE CHANCE"),
               h("Player Club", 1),
+              D("club-intro","Explore player galleries, follow rare draws and find friends to play with."),
               row(
                 B("Sign in", () => go("link"), "btn primary", "link"),
+                B("Feed", () => go("feed"), "btn", "feed"),
                 B("Rankings", () => go("ranking"), "btn", "ranking"),
               ),
             ),
@@ -1773,7 +1975,7 @@
       history.replaceChildren();
       let previousDay;
       for (const item of items) {
-        const day = new Date(item.time * 1000).toLocaleDateString(undefined, {dateStyle:"medium"});
+        const day = new Date(item.time * 1000).toLocaleDateString("en-GB", {dateStyle:"medium"});
         if (previousDay !== day) history.append(E("small","day", day));
         history.append(bubble(item));
         previousDay = day;
@@ -1903,10 +2105,9 @@
     const picture = D(cls);
     picture.dataset.photo = JSON.stringify({ ...params, thumbnail: true });
     const button = B("", async () => {
-      const img = E("img");
-      img.alt = "In-game photo";
-      img.src = await loadPhoto(params);
-      show("In-game photo", img);
+      // Group attachments are authorized by membership independently of a gallery.
+      if (params.group) return fullPhoto(await loadPhoto(params),"Group photo");
+      return openPhoto(params.id);
     }, "open-photo");
     button.setAttribute("aria-label", "View photo");
     button.append(picture);
@@ -1918,59 +2119,78 @@
     if (a.rarity) tile.append(tag(rarityLabel(a.rarity), "rank-" + a.rarity));
     return tile;
   }
-  function feedCard(entry) {
-    const event = entry.id, who = entry.author, discussion = stack(), card = D("panel stack feedcard");
-    const count = B("", () => {
+  function hideEvent(entry, after) {
+    confirm("Remove from feed?",entry.photo ?
+      "This photo and its comments will stay in the gallery. The photo will leave Feed and Top photos." :
+      "This removes the post and discussion. You keep the reward in your collection.",
+      "Remove", async () => { await api("removeEvent",{event:entry.id}); dialog.close(); await after(); }, "remove");
+  }
+  function conversation(entry, detail = false) {
+    const event=entry.id, discussion=D("responses");
+    let comment;
+    const count=B("",()=> {
+      if (!detail && entry.photo) return openPhoto(entry.photo,true);
       if (!me) return go("link");
       comment.focus();
-    }, "like");
-    const more = B("Earlier comments", async () => {
-      const res = await api("comments", { event, before: entry.comments[0]?.id });
-      drawComments({ count: res.count, comments: [...res.comments, ...entry.comments] });
-    }, "btn link");
+    },"like");
+    const more=B("Earlier comments",async () => {
+      const res = await api("comments",{event,before:entry.comments[0]?.id});
+      drawComments({count:res.count,comments:[...res.comments,...entry.comments]});
+      if (!res.comments.length) more.hidden=true;
+    },"btn link");
+    const reactions=D("reactbar",reactionButton(entry,"react",{event}),count);
+    if (!detail && entry.photo) reactions.append(B("View photo",()=>openPhoto(entry.photo),"btn link"));
     function drawComments(result) {
-      Object.assign(entry, result);
-      count.replaceChildren(icon("chat"), money(entry.count) + (entry.count === 1 ? " comment" : " comments"));
-      more.hidden = entry.count <= entry.comments.length;
+      Object.assign(entry,result);
+      count.replaceChildren(icon("chat"),money(entry.count)+(entry.count===1?" comment":" comments"));
+      more.hidden=entry.count<=entry.comments.length;
       discussion.replaceChildren();
-      for (const c of entry.comments) {
-        const remove = c.canDelete ? B("", () =>
-          confirm("Remove comment?", c.text, "Remove", async () => {
-            drawComments(await api("removeComment", {event, comment:c.id}));
-            dialog.close();
-          }, "remove"), "like", "trash") : null;
-        if (remove) remove.setAttribute("aria-label", "Remove comment");
-        const line = D("comment", avatar(c.author), D("grow wrap", profileLink(c.author), "  ", c.text),
-          reactionButton(c,"react",{event,comment:c.id}), remove);
-        line.title = when(c.time);
+      if (detail && !entry.comments.length) discussion.append(D("no-comments",icon("chat"),
+        E("b","","No comments yet"),hint("Start the conversation.")));
+      for(const c of entry.comments) {
+        const remove=c.canDelete?iconButton("Remove comment","trash",()=>
+          confirm("Remove comment?",c.text,"Remove",async () => {
+            drawComments(await api("removeComment",{event,comment:c.id}));dialog.close();
+          },"remove"),"like delete-comment"):null;
+        const line=D("comment",avatar(c.author),D("grow",D("response-line",profileLink(c.author),relativeTime(c.time)),
+          D("response-text",c.text)),reactionButton(c,"react",{event,comment:c.id}),remove);
         discussion.append(line);
       }
       watch(discussion);
     }
-    const comment = field("Add a comment…", "text", 500);
-    comment.className = "grow";
-    const send = B("", async () => {
-      const text = comment.value.trim();
-      if (!text) return;
-      drawComments(await api("comment", {event,text}));
-      if (comment.value.trim() === text) comment.value = "";
-    }, "btn link", "send");
-    send.setAttribute("aria-label", "Send comment");
-    comment.onkeydown = (e) => { if (!e.isComposing && e.key === "Enter") send.click(); };
-    const remove = entry.mine ? B("", () => confirm("Remove from feed?",
-      "Your collection and photos will stay in your profile.", "Remove", async () => {
-        await api("removeEvent",{event});
-        dialog.close();
-        card.remove();
-      }, "remove"), "like", "trash") : null;
-    if (remove) remove.setAttribute("aria-label", "Remove from feed");
-    const action = entry.photo ? " shared a photo" : " unlocked " +
-      rarityLabel(entry.item.rarity) + " " + ({1:"outfit",3:"pose",5:"background",6:"accessory"}[entry.item.kind] || "equipment");
+    const panel=D("discussion",reactions,more,discussion);
+    if(me) {
+      comment=field("Add a comment…","text",500);
+      comment.className="grow";
+      const send=iconButton("Send comment","send",async () => {
+        const text=comment.value.trim();
+        if (!text) return;
+        drawComments(await api("comment",{event,text}));
+        if (comment.value.trim()===text) comment.value="";
+        send.disabled=!comment.value.trim();
+        discussion.scrollTop=discussion.scrollHeight;
+        if(!detail)send.scrollIntoView({block:"nearest"});
+      },"btn link");
+      send.disabled=true;
+      comment.oninput=()=>{send.disabled=!comment.value.trim()};
+      comment.onkeydown=e=>{if(!e.isComposing && e.key==="Enter")send.click();};
+      panel.append(D("comment write",avatar(me),comment,send));
+    } else panel.append(B("Sign in to like or comment",()=>go("link"),"btn link","link"));
     drawComments(entry);
-    card.append(row(avatar(who),D("grow",D("",profileLink(who),action),hint(when(entry.time))), ...(remove?[remove]:[])),
-      entry.photo ? gameImage({code:who.code,id:entry.photo}) : sharedItem(entry.item),
-      D("reactbar",reactionButton(entry,"react",{event}),count),more,discussion);
-    if (me) card.append(D("comment write",avatar(me),comment,send));
+    return panel;
+  }
+  function feedCard(entry) {
+    const who=entry.author;
+    const card=E("article","feedcard"+(entry.photo?" has-shot":" has-reward"));
+    const action=entry.photo?"shared a photo":"unlocked a rare item";
+    const header=D("shot-header", avatar(who),D("grow",D("feed-title",profileLink(who),E("span","",action)),relativeTime(entry.time)),
+      entry.photo?photoMenu({id:entry.photo},null,entry):entry.mine ?
+        actionMenu("Post options",()=>[["Remove from feed","trash",()=>hideEvent(entry,()=>card.remove()),"remove"]]):null);
+    if (entry.photo) {
+      const shot=gameImage({code:who.code,id:entry.photo});
+      shot.append(D("expand-shot",icon("expand")));
+      card.append(shot,D("post-content", header,conversation(entry)));
+    } else card.append(header,sharedItem(entry.item),conversation(entry));
     return card;
   }
   function photoRank(a, i) {
@@ -1981,7 +2201,7 @@
     const [page, top, peers] = await Promise.all([
       api("feed", {filter}), api("topPhotos"), me ? api("friends") : null,
     ]);
-    const bar = D("chips"), events = stack(), side = stack();
+    const bar = D("chips feed-tabs"), events = D("stream"), side = E("aside","feed-side");
     for (const [k,name,glyph] of [["all","All activity","feed"],["rare","Rare pulls","gacha"],["photos","Photos","camera"]])
       bar.append(B(name, () => go("feed", k), filter === k ? "on" : "", glyph));
     let before;
@@ -1993,9 +2213,12 @@
       watch(events);
     }
     add(page);
-    if (!page.events.length) events.append(D("empty","No shared activity yet."));
+    if (!page.events.length) events.append(D("gallery-empty",icon(filter==="rare"?"gacha":"camera"),
+      h(filter==="rare"?"No rare pulls yet":filter==="photos"?"No shared photos yet":"No shared activity yet"),
+      hint("Photos and rare rewards appear here when players share them."),
+      me ? B("Open gallery",()=>go("gallery"),"btn","gallery") : B("Explore players",()=>go("people"),"btn","people")));
     const stats = D("panel stack",D("row apart",h("Top photos"),B("See all",()=>go("ranking","photos"),"btn link")),
-      ...top.events.slice(0,3).map(photoRank));
+      hint("Most liked this week"), ...top.events.slice(0,4).map(photoRank));
     if (!top.events.length) stats.append(hint("No photos ranked this week."));
     side.append(stats);
     if (peers) {
@@ -2006,9 +2229,9 @@
       if (!online.length) box.append(hint("No friends online."));
       side.append(box);
     }
-    side.append(hint("Photo and wardrobe privacy also apply to your feed."));
+    if (!me) side.append(D("panel stack",h("Join the conversation"),hint("Link your game account to share photos, like posts and comment."),B("Sign in",()=>go("link"),"btn primary","link")));
     return [title("Feed", ...(me ? [B("Privacy",()=>go("privacy"),"btn link","privacy"),
-      B("Gallery",()=>go("gallery"),"btn","gallery")] : [])),D("feed-columns",stack(bar,events,more),side)];
+      B("Gallery",()=>go("gallery"),"btn","gallery")] : [])),D("feed-columns",D("feed-main",bar,events,more),side)];
   }
   async function ranking(mode = "players") {
     const tabs = D("chips");
@@ -2298,90 +2521,267 @@
       D("panel stack member-list",D("row apart",h("Members"),tag(money(g.count))),
         ...g.members.map(a=>D("author-line",avatar(a),profileLink(a),D(a.online ? "dot live" : "dot")))))];
   }
-  async function activity() {
-    const p = await api("profile"),
-      bar = D("chips"),
-      results = stack(),
-      kinds = { teams: "Recent teams", gifts: "Gifts", missions: "Missions", history: "Quest history" };
-    const keys = Object.keys(kinds).filter((k) => Array.isArray(p[k]));
-    if (!keys.length) return [title("Game log"), D("empty", "No activity recorded yet.")];
-    function select(key) {
-      for (const b of bar.children) b.classList.toggle("on", b.dataset.tab === key);
-      results.replaceChildren();
-      const data = p[key];
-      if (!data.length) results.append(D("empty", "No entries yet."));
-      let limit = 0;
-      const more = B("Show more", () => render());
-      function render() {
-        more.remove();
-        for (const a of data.slice(limit, limit + 36)) {
-          const label = a.name || "Stage " + a.stage;
-          if (key === "history") {
-            results.append(
-              D(
-                "lineitem",
-                D("grow", h(label, 3), hint((a.area ? a.area + "  ·  " : "") + a.kind)),
-                tag(a.status, a.status === "cleared" ? "green" : ""),
-              ),
-            );
-          } else if (key === "gifts") {
-            results.append(
-              D(
-                "lineitem",
-                art(a.kind, a.id, "sm"),
-                D("grow", h(a.subject || label, 3), hint(label)),
-                tag("× " + a.quantity),
-              ),
-            );
-          } else if (key === "missions") {
-            const r = a.reward;
-            results.append(
-              D(
-                "lineitem",
-                D(
-                  "grow stack smallgap",
-                  h(a.title, 3),
-                  hint(a.description || ""),
-                  stat("Progress", a.progress, a.target, "green"),
-                ),
-                a.claimed ? tag("Claimed", "green") : null,
-                r ? row(art(r.kind, r.id, "sm"), hint(r.name + " × " + r.quantity)) : null,
-              ),
-            );
-          } else {
-            const team = row();
-            for (const uid of a.cards || []) {
-              const card = p.cards.find((c) => c.id === uid);
-              if (!card) continue;
-              const b = B("", () => inspect(card, -1, p), "tile");
-              b.append(art(-1, card.characterId, "sm"), card.name);
-              team.append(b);
-            }
-            results.append(D("panel stack", h(label, 3), hint(a.area || ""), team));
-          }
+  // Private ledger shared by the game log and the shop. The API accepts only a cursor.
+  async function logTimeline(host, purchases = false) {
+    if (offline) {
+      host.replaceChildren(hint("Purchase history is available when you play online."));
+      return;
+    }
+    const route = purchases ? "purchaseHistory" : "gameLog", ticket = place, size = 100;
+    const categories = {
+      shop: "Shop", gacha: "Gacha", trade: "Trades and market", quest: "Quests and missions",
+      inventory: "Inventory", social: "Social", account: "Account", other: "Other",
+    };
+    const symbols = { shop:"shop", gacha:"gacha", trade:"trade", quest:"ranking", inventory:"inventory",
+      social:"friends", account:"profile", other:"activity" };
+    const choices = purchases ? {shop:"Shop", gacha:"Gacha", trade:"Marketplace"} : categories;
+    const search = field(purchases ? "Search purchases" : "Search activity", "search", 120),
+      type = pick("Category", {all:"All categories", ...choices}, "all"),
+      from = field("From date","date"), to = field("To date","date"),
+      clear = B("Reset", reset, "btn link mini"),
+      output = D("log-entries"), summary = E("small","log-count"), footer = D("log-footer"),
+      controls = D("log-controls", D("searchfield",icon("search"),search), type,
+        E("label","","From",from), E("label","","To",to), clear);
+    summary.setAttribute("role","status");
+    const panel = E("section","log-timeline",
+      D("log-head",h(purchases ? "Purchase history" : "Activity"),summary),
+      controls,output,footer);
+    host.replaceChildren(panel);
+
+    const loaded = [];
+    let page = 0, pending, more = true, generation = 0, debounce;
+    const clock = new Intl.DateTimeFormat("en-GB",{timeStyle:"short"});
+    const day = new Intl.DateTimeFormat("en-GB",{weekday:"short", month:"short",day:"numeric",year:"numeric"});
+    function entry(a, stamp) {
+      const time = E("time","",clock.format(stamp));
+      time.dateTime = stamp.toISOString();
+      time.title = when(a.time);
+      const kind = Object.hasOwn(categories,a.category) ? a.category : "other";
+      const structured = a.itemId && a.quantity > 0 && Number.isFinite(a.cost);
+      const marker = structured ? art(0,a.itemId,"sm") : D("log-symbol",icon(symbols[kind]));
+      const label = structured ? (a.name || "Item #" + a.itemId) + " × " + money(a.quantity) : a.action;
+      const body = D("log-body",E("strong","",label));
+      if (structured) {
+        const unit = a.quantity > 1 && a.cost % a.quantity === 0 ? " · " + money(a.cost/a.quantity) + " coins each" : "";
+        body.append(hint(a.action + " · #" + a.itemId + unit));
+      } else if (a.detail) body.append(hint(a.detail));
+      const total = structured ? D("log-total",
+        E("strong","",icon("coins"), money(a.cost) + " coins"),
+        Number.isFinite(a.balance) ? hint("Balance after · " + money(a.balance)) : null) : null;
+      const row = E("li","log-entry",marker,body,total,time);
+      row.dataset.category = kind;
+      return row;
+    }
+    function reset() {
+      search.value = from.value = to.value = "";
+      type.value = "all";
+      search.focus();
+      return render(0);
+    }
+    function fetchMore() {
+      // Share an in-flight cursor when the player edits filters while a page is loading.
+      if (!pending) {
+        const before = loaded.at(-1)?.id;
+        pending = api(route, before ? {before} : {}).then(({rows,hasMore}) => {
+          if (!Array.isArray(rows) || (hasMore && !rows.length) || rows.some((r,i) =>
+            !Number.isSafeInteger(r.id) || r.id <= 0 || r.id >= (i ? rows[i-1].id : before ?? Infinity)))
+            throw Error("The server returned an invalid history page.");
+          loaded.push(...rows);
+          more = !!hasMore;
+        }).finally(() => { pending = null; });
+      }
+      return pending;
+    }
+    function pager(hasNext) {
+      const turn = async next => {
+        await render(next);
+        if (panel.isConnected) panel.scrollIntoView({block:"start"});
+      };
+      const prev = B("Newer",() => turn(page-1),"btn mini","back"),
+        next = B("Older",() => turn(page+1),"btn mini","arrow");
+      prev.disabled = page === 0;
+      next.disabled = !hasNext;
+      return D("log-pagination",prev,hint("Page " + (page+1)),next);
+    }
+    async function render(index) {
+      clearTimeout(debounce);
+      const request = ++generation, active = () => request === generation && place === ticket && panel.parentNode === host;
+      const text = search.value.toLowerCase().trim(), category = type.value;
+      const filtered = !!(text || category !== "all" || from.value || to.value);
+      clear.disabled = !filtered;
+      from.max = to.value;
+      to.min = from.value;
+      footer.replaceChildren();
+      output.replaceChildren();
+      if (from.value && to.value && from.value > to.value) {
+        summary.textContent = "Check your dates";
+        output.append(D("log-empty","Choose an end date on or after the start date."));
+        return;
+      }
+      const start = from.value ? +new Date(from.value+"T00:00:00") : -Infinity;
+      const end = to.value ? +new Date(to.value+"T23:59:59.999") : Infinity;
+      const matches = a => a.time*1000 >= start && a.time*1000 <= end &&
+        (category === "all" || category === a.category) && (!text ||
+          [a.action,a.detail,a.name,a.itemId,a.quantity,a.cost,a.balance].join(" ").toLowerCase().includes(text));
+      const stop = (index+1)*size;
+      const selected = filtered ? loaded.filter(matches) : loaded;
+      try {
+        // A sparse category or old date may have no matches in the first 100 rows.
+        // Look one match ahead for filtered pages without imposing a limit on history depth.
+        while (more && selected.length < stop + Number(filtered)) {
+          summary.textContent = filtered ? "Searching " + money(loaded.length) + " entries…" : "Loading…";
+          const offset = loaded.length;
+          await fetchMore();
+          if (!active()) return;
+          if (filtered) selected.push(...loaded.slice(offset).filter(matches));
         }
-        limit += 36;
-        if (limit < data.length) results.append(more);
+      } catch (error) {
+        if (!active()) return;
+        summary.textContent = "History unavailable";
+        output.append(D("log-empty",hint(error.message), B("Retry",() => render(index),"btn mini","refresh")));
+        if (index > 0) footer.append(B("Newer",() => render(index-1),"btn mini","back"));
+        return;
+      }
+      if (!active()) return;
+      page = index;
+      const shown = selected.slice(page*size,stop), next = selected.length > stop || more;
+      if (!shown.length) {
+        summary.textContent = "";
+        output.append(D("log-empty",icon(purchases?"receipt":"activity"),
+          h(filtered ? "No matching entries" : purchases ? "No purchases yet" : "No activity yet",3),
+          filtered ? B("Clear filters", reset,"btn mini") :
+            hint(purchases ? "Your purchases and draws will appear here." : "Play online to see your game activity here.")));
+        return;
+      }
+      const count = money(page*size+1) + "–" + money(page*size+shown.length);
+      const noun = purchases ? "purchases" : "entries";
+      summary.textContent = !next && !page ? (shown.length === 1 ? (purchases ? "1 purchase" : "1 entry") :
+        money(shown.length) + " " + noun) : count + (more ? "" : " of " + money(selected.length)) + " " + noun;
+      if (page || next) output.append(pager(next));
+      let lastDay, group;
+      for (const a of shown) {
+        const stamp = new Date(a.time * 1000), date = day.format(stamp);
+        if (lastDay !== date) {
+          lastDay = date;
+          group = E("ul","log-day");
+          output.append(E("h3","log-date",date),group);
+        }
+        group.append(entry(a,stamp));
+      }
+      if ((page || next) && shown.length > 8) footer.append(pager(next));
+      if (panel.isConnected) watch(output);
+    }
+    search.oninput = () => {
+      clearTimeout(debounce);
+      generation++;
+      debounce = setTimeout(() => render(0),200);
+    };
+    search.onsearch = type.onchange = from.onchange = to.onchange = () => render(0);
+    await render(0);
+  }
+
+  async function orderHistory(host) {
+    await logTimeline(host,true);
+  }
+
+  async function activity() {
+    const timeline = D("log-stream"), bar = D("chips log-tabs"), results = D("log-results");
+    const [p] = await Promise.all([api("profile"), offline ? null : logTimeline(timeline)]);
+    const kinds = {teams:"Recent teams", gifts:"Gifts", missions:"Missions", history:"Quest history"};
+    const keys = Object.keys(kinds).filter(k => Array.isArray(p[k]));
+    const header = title("Game log",offline ? hint("Offline save") :
+      B("Refresh",() => go("activity"),"btn","refresh"));
+    if (offline && !keys.length) return [header,D("empty","No activity recorded in this save.")];
+
+    const cardById = new Map((p.cards || []).map(card => [card.id,card]));
+    function record(key,a) {
+      const label = a.name || "Stage " + a.stage;
+      if (key === "history")
+        return D("log-record",D("grow",h(label,3),hint([a.area,a.kind].filter(Boolean).join(" · "))),
+          tag(a.status,a.status === "cleared" ? "green" : ""));
+      if (key === "gifts")
+        return D("log-record",art(a.kind,a.id,"sm"),D("grow",h(a.subject || label,3),
+          a.subject ? hint(label) : null),tag("× " + money(a.quantity)));
+      if (key === "missions") {
+        const r = a.reward;
+        return D("log-record log-mission",D("grow stack smallgap",
+          D("row apart",h(a.title,3),a.claimed ? tag("Claimed","green") : null),
+          a.description ? hint(a.description) : null,stat("Progress",a.progress,a.target,"green"),
+          r ? D("row",art(r.kind,r.id,"sm"),hint(r.name + " × " + money(r.quantity))) : null));
+      }
+      const team = D("log-team");
+      for (const uid of a.cards || []) {
+        const card = cardById.get(uid);
+        if (!card) continue;
+        const b = B("",() => inspect(card,-1,p),"log-member");
+        b.append(art(-1,card.characterId,"sm"),E("span","",card.name));
+        b.title = card.name;
+        team.append(b);
+      }
+      return D("log-record",D("grow",h(label,3),a.area ? hint(a.area) : null,team));
+    }
+    function section(key,preview) {
+      const data = p[key], list = D("log-records");
+      const view = B(kinds[key],() => {
+        select(key);
+        bar.querySelector(".on").focus({preventScroll:true});
+        bar.scrollIntoView({block:"start"});
+      },"log-open","arrow");
+      const heading = D("log-head", h(preview ? view : kinds[key]), E("span","tab-count",money(data.length)));
+      const block = E("section","log-section",heading,list);
+      if (!data.length) list.append(hint("No entries yet."));
+      let limit = 0;
+      function append() {
+        const end = Math.min(data.length,limit+(preview ? (key === "teams" || key === "missions" ? 1 : 2) : 36));
+        for (;limit<end;limit++) list.append(record(key,data[limit]));
+        if (limit === data.length) more.remove();
+        if (list.isConnected) watch(list);
+      }
+      const more = B("Show more",append,"btn link mini log-more","plus");
+      if (!preview) block.append(more);
+      append();
+      return block;
+    }
+    function select(key) {
+      for (const b of bar.children) {
+        const selected = b.dataset.tab === key;
+        b.classList.toggle("on",selected);
+        b.setAttribute("aria-pressed",String(selected));
+      }
+      if (key === "all") {
+        const overview = D("log-overview",...keys.map(k => section(k,!offline)));
+        results.replaceChildren(offline ? overview : keys.length ? D("log-split",timeline,overview) : timeline);
+      } else results.replaceChildren(section(key,false));
+      if (results.isConnected) {
+        followTab(bar);
         watch(results);
       }
-      render();
     }
-    for (const key of keys) {
-      const button = B(kinds[key] + " " + p[key].length, () => select(key), "");
-      button.dataset.tab = key;
-      bar.append(button);
+    for (const key of ["all",...keys]) {
+      const b = B(key === "all" ? "All" : kinds[key],() => select(key),"");
+      b.dataset.tab = key;
+      if (key !== "all") b.append(E("span","tab-count",money(p[key].length)));
+      bar.append(b);
     }
-    select(keys.find((k) => p[k].length) || keys[0]);
-    return [title("Game log"), bar, results];
+    select("all");
+    return [header,keys.length ? bar : null,results];
   }
   async function shop(mode = "coins") {
-    const heading = D("shop-heading", h("Shop", 1), hint(mode === "coins" ?
+    const heading = D("shop-heading", h("Shop", 1), hint(mode === "history" ?
+      "Review purchases made with your account." : mode === "coins" ?
       "Find upgrade materials, energy and film." : "Check free gems and available packs."));
     const switches = D(
       "chips",
       B("Coin Shop", () => go("shop"), mode === "coins" ? "on" : "", "coins"),
       B("Gem Shop", () => go("shop", "gems"), mode === "gems" ? "on" : "", "gems"),
+      B("Purchase history", () => go("shop","history"), mode === "history" ? "on" : "", "receipt"),
     );
+    switches.classList.add("shop-tabs");
+    if (mode === "history") {
+      const orders = D("");
+      await orderHistory(orders);
+      return [heading, switches, orders];
+    }
     if (mode === "gems") {
       const result = await api("gems"),
         packs = D("grid");
@@ -2423,11 +2823,16 @@
     }
     const stock = await api("shop"),
       filter = pick("Show items", {all:"All items",owned:"Owned",new:"Not owned",afford:"Affordable"}),
+      categories = [...new Set(stock.offers.map(a=>a.category).filter(Boolean))].sort(),
+      category = pick("Item type", {all:"All types", ...Object.fromEntries(categories.map(t=>[t,t]))}),
       layout = D("view-mode"),
       list = D("grid stock"),
+      count = hint(""),
       search = field("Item name or number", "search"),
       order = pick("Sort by", { game: "Shop order", low: "Lowest price", name: "Name", own: "Fewest owned" });
     search.className = "grow";
+    search.placeholder = "Find an item or effect";
+    count.setAttribute("aria-live","polite");
     for (const kind of ["grid","list"]) {
       const btn = B("", () => {
         list.dataset.layout = kind;
@@ -2436,30 +2841,27 @@
       btn.setAttribute("aria-label",kind === "grid" ? "Grid view" : "List view");
       layout.append(btn);
     }
-    const autoLayout = () => {
-      if (!list.dataset.layout) for (const b of layout.children) {
-        const name = document.body.classList.contains("studio") ? "list" : "grid";
-        b.setAttribute("aria-pressed", b.classList.contains(name));
-      }
-    };
-    autoLayout();
+    list.dataset.layout = "grid";
+    for (const b of layout.children) b.setAttribute("aria-pressed",b.classList.contains("grid"));
     function paint() {
       list.replaceChildren();
       const matches = stock.offers.filter((a) =>
         (filter.value === "all" || (filter.value === "owned" && a.count > 0) ||
-         (filter.value === "new" && !a.count) || (filter.value === "afford" && stock.balance >= a.price)) &&
-        (a.name + " " + a.id).toLowerCase().includes(search.value.trim().toLowerCase()),
+         (filter.value === "new" && !a.count) || (filter.value === "afford" && (a.maxQuantity ?? (stock.balance >= a.price)) > 0)) &&
+        (category.value === "all" || category.value === a.category) &&
+        [a.name,a.id,a.description,a.category].join(" ").toLowerCase().includes(search.value.trim().toLowerCase()),
       );
       if (order.value === "low") matches.sort((a, b) => a.price - b.price);
       if (order.value === "own") matches.sort((a, b) => a.count - b.count);
       if (order.value === "name") matches.sort((a, b) => a.name.localeCompare(b.name));
+      count.textContent = matches.length + " of " + stock.offers.length + " items";
       for (const a of matches) {
         const b = B(
           "",
           () =>
             amount(
               a.name,
-              Math.min(999999999 - a.count, Math.floor(stock.balance / a.price)),
+              a.maxQuantity ?? Math.min(999999999 - a.count, Math.floor(stock.balance / a.price)),
               a.price,
               "coins",
               a.id,
@@ -2483,14 +2885,19 @@
                     (owned != null ? " · " + money(owned) + " owned" : ""),
                 );
               },
+              a, stock.balance,
             ),
           "tile",
         );
+        b.dataset.rarity = a.rarity || 1;
         b.append(
-          art(0, a.id),
-          D("product",E("b", "", a.name),hint(money(a.count) + " owned")),
-          D("cost", icon("coins"), money(a.price)),
+          D("item-art", art(0,a.id), a.rarity ? tag(rarityLabel(a.rarity),"rank-"+a.rarity) : null),
+          D("product",a.category ? E("span","item-category",a.category) : null,E("b","",a.name),
+            a.description ? hint(a.description) : null),
+          D("item-bottom",hint(a.weeklyLimit ? "Weekly limit · "+a.weeklyLimit : money(a.count)+" owned"),
+            D("cost",icon("coins"), money(a.price))),
         );
+        b.setAttribute("aria-label",a.name+" · "+money(a.price)+" coins");
         list.append(b);
       }
       if (!matches.length)
@@ -2498,124 +2905,131 @@
       watch(list);
     }
     search.oninput = paint;
-    order.onchange = filter.onchange = paint;
+    order.onchange = filter.onchange = category.onchange = paint;
     paint();
     return [
-      heading,
-      D("shop-toolbar",switches,D("filters", D("searchfield", icon("search"), search), filter,order,layout)),
+      heading, switches,
+      D("catalog-tools",D("searchfield", icon("search"), search), category,filter,order,count,layout),
       list,
     ];
   }
-  function amount(name, max, price, unit, id, order) {
-    if (max < 1) throw Error("Check your balance and available space.");
-    const input = field("Quantity", "number"),
-      total = h(""),
-      transaction = receipt();
+  function amount(name, max, price, unit, id, order, item, balance) {
+    const input = field("Quantity", "number"), summary = D("order-summary"), transaction = receipt();
     input.min = 1;
-    input.max = max;
+    input.max = Math.max(1,max);
     input.value = 1;
-    input.style.width = "115px";
-    const buy = B(
-      "Review",
-      () => {
-        const n = Number(input.value);
-        if (!Number.isInteger(n) || n < 1 || n > max) return;
-        confirm(
-          id ? "Confirm purchase" : "Confirm claim",
-          name + " × " + money(n) + "\n" + total.textContent,
-          id ? "Buy" : "Claim",
-          () => order(n, transaction),
-          "primary",
-        );
-      },
-      "btn primary",
-    );
-    function change(n) {
-      input.value = n;
-      paint();
-    }
+    input.disabled = max < 2;
+    const change = n => { input.value = Math.max(1,Math.min(max,n)); paint(); };
+    const less = B("−", () => change(Math.ceil(Number(input.value))-1)),
+      more = B("+", () => change(Math.floor(Number(input.value))+1)),
+      most = B("Max", () => change(max)),
+      review = B(id ? "Review purchase" : "Review claim", () => render(true), "btn primary");
+    less.setAttribute("aria-label","Decrease quantity");
+    more.setAttribute("aria-label","Increase quantity");
+    const detail = D("order-detail", art(0,id || 5, "lg"), D("stack",
+      item ? row(tag(item.category || "Item"), item.rarity ? tag(rarityLabel(item.rarity),"rank-"+item.rarity) : null,
+        hint(money(item.count)+" owned")) : null,
+      D("wrap",item?.description || (id ? "Add this item to your inventory." : "Choose how many free gems to add to your balance.")),
+      item?.weeklyLimit ? hint("Limit of "+item.weeklyLimit+" per week") : null));
+    const line = (text,value,cls="") => D("row apart "+cls, E("span","",text), E("b","",value));
     function paint() {
+      const n = Number(input.value), valid = Number.isInteger(n) && n >= 1 && n <= max;
+      review.disabled = !valid;
+      less.disabled = max < 2 || n <= 1;
+      more.disabled = most.disabled = max < 2 || n >= max;
+      if (!valid) {
+        summary.replaceChildren(hint(max ? "Choose a whole number between 1 and "+money(max)+"." :
+          balance < price ? "You need "+money(price-balance)+" more coins for this item." : "No space for more of this item."));
+        return;
+      }
+      summary.replaceChildren(...(id ? [
+        line("Price per item",money(price)+" coins"),
+        line("Total for "+money(n),money(price*n)+" coins","sum"),
+        line("Balance after purchase",money(balance)+" → "+money(balance-price*n)),
+      ] : [line("You receive",money(n)+" gems","sum")]));
+    }
+    function render(checking) {
+      if (checking && review.disabled) return;
       const n = Number(input.value);
-      buy.disabled = !Number.isInteger(n) || n < 1 || n > max;
-      total.textContent = buy.disabled
-        ? "Up to " + money(max)
-        : (id ? "Total · " : "Receive · ") + money(n * price) + " " + unit;
+      show(checking ? (id ? "Confirm purchase" : "Confirm claim") : name,
+        ...(checking ? [h(name+" × "+money(n),3)] : []),
+        detail,
+        ...(checking ? [] : [D("quantity-line",
+          D("", E("b","","Quantity"),hint("Up to "+money(max))),
+          D("quantity-stepper",less,input,more,most))]),
+        summary,
+        checking ? D("row apart",B("Back",()=>render(false)), B(id?"Buy":"Claim",async (e,b)=>{
+          b.disabled=true;
+          try { await order(n,transaction); } finally { b.disabled=false; }
+        },"btn primary")) : review);
+      dialog.classList.add("checkout");
     }
     input.oninput = paint;
+    input.onkeydown = e => { if (e.key==="Enter") review.click(); };
     paint();
-    show(
-      name,
-      D("artstrip", art(0, id || 5, "lg")),
-      row(
-        B("−", () => change(Math.max(1, Number(input.value) - 1))),
-        input,
-        B("+", () => change(Math.min(max, Number(input.value) + 1))),
-        B("Max", () => change(max)),
-      ),
-      D("row apart", total, buy),
-    );
+    render(false);
   }
-  async function gacha() {
-    const { gachas } = await api("gachas"),
-      out = [
-        title(
-          "Gacha",
-          B("Refresh", () => go("gacha")),
-        ),
-      ];
-    if (!gachas.length) out.push(D("empty", "No draws are available right now."));
+  async function gacha(selected) {
+    const { gachas } = await api("gachas");
+    const nav = D("draw-selector"), content = D("draw-content");
+    const header = title("Gacha", B("Refresh", () => go("gacha",selected), "btn", "refresh"));
+    if (!gachas.length) return [header, D("empty", "No draws are available right now.")];
+    const name = a => a.name.replace(/ \(Local\)$/, "");
     for (const a of gachas) {
-      const options = row(),
-        box = D(
-          "showcase",
-          art(0, a.currencyId, "lg"),
-          D(
-            "grow stack",
-            h(a.name),
-            a.description ? D("wrap", a.description) : null,
-            row(
-              tag(money(a.balance) + " " + a.currency),
-              a.remaining != null
-                ? tag(money(a.remaining) + (a.period === "day" ? " remaining today" : " remaining"))
-                : null,
-            ),
-            options,
-          ),
-        );
-      box.dataset.theme = themes[out.length % themes.length];
+      const button = B("", () => select(a), "draw-choice");
+      button.append(art(0,a.currencyId,"sm"), D("", E("b","",name(a)),
+        hint(money(a.cost)+" "+a.currency+" per draw")));
+      button.dataset.id = a.id;
+      nav.append(button);
+    }
+    function select(a) {
+      selected = a.id;
+      for (const button of nav.children)
+        button.setAttribute("aria-pressed",button.dataset.id === String(selected));
+      const options = D("draw-actions");
+      const max = Math.min(a.maxAffordable ?? a.max, a.remaining ?? a.max, a.cost ? Math.floor(a.balance/a.cost) : a.max);
+      const sum = a.prizes.reduce((n, p) => n + p.weight, 0);
+      const rate = p => {
+        const chance = p.chance ?? 100*p.weight/sum;
+        return chance>0 && chance<.0001 ? "<0.0001%" : chance.toLocaleString("en-US",{maximumFractionDigits:4})+"%";
+      };
+      const info = p => (p.description || "").split("\n").filter(t=>t!==label(p)).join(" ");
+      const prize = p => D("prize-detail", art(p.kind,p.id),
+        D("prize-copy", row(E("b","",label(p)),tag("×"+money(p.quantity)),p.rarity?tag(rarityLabel(p.rarity),"rank-"+p.rarity):null),
+        info(p)?hint(info(p)):null, p.owned!=null?hint(money(p.owned)+" owned"):null),
+        E("b","prize-rate",rate(p)));
       const odds = () => {
-        const sum = a.prizes.reduce((n, p) => n + p.weight, 0),
-          list = D("stack prizes");
-        for (const p of a.prizes)
-          list.append(
-            D(
-              "row",
-              art(p.kind, p.id, "sm"),
-              D("grow", label(p) + " × " + p.quantity),
-              tag(((100 * p.weight) / sum).toLocaleString(undefined, { maximumFractionDigits: 4 }) + "%"),
-            ),
-          );
-        show(a.name, h("Drop rates", 3), list);
+        const list = D("rate-table");
+        const search = field("Find a prize","search");
+        const paint = () => {
+          const term = search.value.toLowerCase().trim();
+          const found = a.prizes.filter(p=>(label(p)+" "+info(p)).toLowerCase().includes(term));
+          list.replaceChildren(...found.map(prize));
+          if (!found.length) list.append(D("empty","No matching prizes."));
+          watch(list);
+        };
+        search.oninput=paint;
+        paint();
+        show("Drop rates",h(name(a),3),hint("Each percentage is the chance of receiving that reward in a single draw."),
+          ...(a.prizes.length>6?[D("searchfield",icon("search"),search)]:[]),list);
+        dialog.classList.add("rates");
       };
       function choose(n) {
         const id = receipt();
         confirm(
-          "Draw ×" + n + "?",
-          a.name +
-            "\nSpend " +
-            money(a.cost * n) +
-            " " +
-            a.currency +
-            " · " +
-            money(a.balance - a.cost * n) +
-            " left",
+          "Confirm draw",
+          D("stack",D("order-detail",art(0,a.currencyId,"lg"),
+            D("stack",h(name(a)+" × "+money(n),3),hint(money(a.cost)+" "+a.currency+" per draw"))),
+            D("order-summary",D("row apart sum", "Total",E("b","",money(a.cost*n)+" "+a.currency)),
+            D("row apart",hint("Balance after draw"),E("b","",money(a.balance)+" → "+money(a.balance-a.cost*n))))),
           "Draw now",
           async () => {
             const result = await api("draw", { offer: a.id, quantity: n, receipt: id });
-            const grid = D("grid");
+            const grid = D("draw-results");
             for (const [i, p] of result.rewards.entries()) {
               const tile = D(
                 "tile pull",
+                p.rarity ? tag(rarityLabel(p.rarity),"rank-"+p.rarity) : null,
                 art(p.kind, p.id),
                 E("b", "", label(p)),
                 tag("× " + p.quantity),
@@ -2624,7 +3038,7 @@
               tile.style.animationDelay = Math.min(9, i) * 0.065 + "s";
               grid.append(tile);
             }
-            await go("gacha");
+            await go("gacha",a.id);
             show(
               "Your draw",
               wallet(result.wallet),
@@ -2635,14 +3049,10 @@
           "primary",
         );
       }
-      const max = Math.min(a.max, a.remaining ?? a.max, a.cost ? Math.floor(a.balance / a.cost) : a.max);
-      for (const n of new Set([1, Math.max(1, a.max)])) {
-        const b = B(
-          "Draw ×" + n + "  ·  " + money(a.cost * n),
-          () => choose(n),
-          n === 1 ? "btn" : "btn primary",
-        );
-        b.title = money(a.cost * n) + " " + a.currency;
+      for (const n of new Set([1,Math.max(1,a.max)])) {
+        const b = B("Draw ×"+money(n),()=>choose(n),n===1 && a.max>1 ? "btn" : "btn primary");
+        b.title = money(a.cost*n)+" "+a.currency;
+        b.append(E("span","draw-cost",art(0,a.currencyId,"currency"), money(a.cost*n)));
         b.disabled = n > max;
         options.append(b);
       }
@@ -2665,7 +3075,7 @@
           count.onkeydown = (e) => { if (e.key === "Enter") review.click(); };
           total();
           show(a.name, hint("Number of draws · 1 to " + max),
-            row(B("−", () => { count.stepDown(); total(); }), count,
+            D("quantity-stepper",B("−", () => { count.stepDown(); total(); }), count,
               B("+", () => { count.stepUp(); total(); }),
               B("Max", () => { count.value = max; total(); })), D("row apart", cost, review));
           count.focus();
@@ -2674,10 +3084,38 @@
         more.disabled = max < 1;
         options.append(more);
       }
-      options.append(B("Drop rates", odds, "btn link"));
-      out.push(box);
+      const sample = [...a.prizes].sort((x,y)=>(y.rarity||0)-(x.rarity||0));
+      const featured = sample.length>2 ? [sample[1],sample[0],sample[2]] : sample.slice(0,1);
+      const showcase = D("draw-art",...featured.map(p=>D("draw-token",art(p.kind,p.id),
+        p.rarity ? tag(rarityLabel(p.rarity),"rank-"+p.rarity) : null)));
+      showcase.setAttribute("aria-hidden","true");
+      const card = D("draw-banner",
+        D("draw-copy",D("draw-eyebrow",icon("spark"), a.type==="ticket"?"Ticket exchange":
+          a.type==="ssr"?"Guaranteed SSR":a.type==="friend"?"Friend Points":"Prize draw"),
+          h(name(a)),a.description?D("wrap",a.description):null),
+        showcase,
+        D("draw-wallet",art(0,a.currencyId,"sm"),D("",hint("Your balance"),E("b","",money(a.balance)+" "+a.currency)),
+          a.remaining!=null ? tag(money(a.remaining)+(a.period==="day"?" remaining today":" remaining")):null),
+        options);
+      card.dataset.pool = a.type || "custom";
+      const grid = D("prize-grid");
+      let limit=0;
+      const more = B("Show more prizes",render,"btn");
+      function render() {
+        more.remove();
+        grid.append(...a.prizes.slice(limit,limit+12).map(prize));
+        limit+=12;
+        if (limit<a.prizes.length) grid.append(more);
+        watch(grid);
+      }
+      content.replaceChildren(card,
+        ...(max<1 ? [hint(a.remaining===0 ? "You have reached the draw limit." : "You need more "+a.currency+" to draw.")] : []),
+        D("row apart",row(h("Rewards"),tag(money(a.prizes.length))),B("Drop rates",odds,"btn","list")),grid);
+      render();
+      watch(content);
     }
-    return out;
+    select(gachas.find(a=>a.id===selected) || gachas[0]);
+    return [header,nav,content];
   }
   async function link() {
     if (host) {
@@ -3330,7 +3768,12 @@
       else if (host) close();
     }
   });
-  if (!host) window.addEventListener("hashchange", route);
+  if (!host) window.addEventListener("popstate", () => {
+    const back = history.state?.clubReturn;
+    if (back && ["profile","gallery","feed","ranking","inventory","group","activity","people"].includes(back.screen))
+      return go(back.screen,...back.args).then(() => window.scrollTo(0,back.y));
+    return route();
+  });
   document.addEventListener("visibilitychange", refreshHeader);
   window.addEventListener("focus", refreshHeader);
   setInterval(refreshHeader, 20000);

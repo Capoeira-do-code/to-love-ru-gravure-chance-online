@@ -6,6 +6,7 @@ from types import MappingProxyType
 import msgpack
 
 from local_affinity import Affinity
+from local_costume_inventory import progressive_inventory
 from profile_store import set_gravure_availability
 from revival_catalog import MasterTable, RevivalCatalog, RevivalCatalogError, RevivalDex
 from revival_precious_english import english_precious_rows, read_precious_rows
@@ -29,8 +30,10 @@ def _table_data(catalog: RevivalCatalog, master_id: int) -> dict:
     return msgpack.unpackb(catalog.tables[master_id].payload, raw=False, strict_map_key=False)["data"]
 
 
-def with_precious_time(catalog: RevivalCatalog, dex: RevivalDex, *, english: bool) -> RevivalCatalog:
-    """Add the 48 signed donor memories and its level-one availability entries."""
+def with_precious_time(
+    catalog: RevivalCatalog, dex: RevivalDex, *, english: bool, progressive: bool = False,
+) -> RevivalCatalog:
+    """Keep the original scenes and optionally unlock one per affinity level, starting at two."""
     if PRECIOUS_TIME_MASTER_ID in catalog.tables:
         raise RevivalCatalogError("Precious Time is already present in the local catalog.")
     rows = read_precious_rows(dex)
@@ -47,20 +50,24 @@ def with_precious_time(catalog: RevivalCatalog, dex: RevivalDex, *, english: boo
     table_ids = count["data"]["id"]
     if len(table_ids) != len(catalog.tables) or set(table_ids) != catalog.tables.keys():
         raise RevivalCatalogError("The local master index does not match the catalog.")
-    revision = str(max(int(table.revision) for table in catalog.tables.values()) + 1)
+    # MasterCount caches the highest revision. Keep this change distinct from
+    # the previous level-one catalog and the seasonal missions flag (+1).
+    revision = str(max(int(table.revision) for table in catalog.tables.values()) + (1001 if progressive else 1))
     reward_data = _table_data(catalog, _AFFINITY_REWARD_MASTER_ID)
-    first_levels = [row for row in reward_data["data"] if row["id"] == _FIRST_LEVEL]
-    if len(first_levels) != 1:
-        raise RevivalCatalogError("The signed level-one affinity reward row is missing.")
-    first_level, = first_levels
-    for character in _SCENE_CHARACTERS:
-        field = f"chara{character}"
-        if first_level[field]:
-            raise RevivalCatalogError("The recovered level-one affinity reward is already populated.")
-        # EmbeddedPrecious composes the exact same tokens for its Master3 reply.
-        first_level[field] = ",".join(
-            f"10:{scene_id}:1" for scene_id, owner, _ in identities if owner == character
-        )
+    last_level = _FIRST_LEVEL + (_SCENES_PER_CHARACTER if progressive else 0)
+    for level in range(_FIRST_LEVEL, last_level + 1):
+        matching = [row for row in reward_data["data"] if row["id"] == level]
+        if len(matching) != 1:
+            raise RevivalCatalogError(f"Missing or duplicate affinity reward level {level}.")
+        reward, = matching
+        for character in _SCENE_CHARACTERS:
+            field = f"chara{character}"
+            if reward[field]:
+                raise RevivalCatalogError(f"Affinity reward level {level} is already populated.")
+            reward[field] = ",".join(
+                f"10:{scene_id}:1" for scene_id, owner, index in identities
+                if owner == character and (not progressive or level == _FIRST_LEVEL + index)
+            )
     reward_data["last_date"] = revision
 
     if english:
@@ -119,9 +126,8 @@ class PreciousTime:
         if scenes is None:
             raise PreciousTimeRequestError("unknown_precious_character")
         selections = account.get("character_selections", {}).get(str(character_id), {})
-        # The donor starts each character at its last memory so Hangout opens normally.
-        # An explicitly saved lower value can follow the verified native unlock order.
-        value = selections.get("precious_id", scenes[-1])
+        # Existing profiles keep their replay collection and any recorded progress.
+        value = selections.get("precious_id", 0 if progressive_inventory(account) else scenes[-1])
         if type(value) is not int or (value != 0 and value not in scenes):
             raise PreciousTimeRequestError("invalid_precious_progress")
         return value
@@ -147,7 +153,7 @@ class PreciousTime:
         affinity_level = self._affinity.level(self._affinity.points(account, str(character_id)))
         next_scene = next((
             scene for scene in self._by_character[character_id]
-            if scene > current and self._unlocks[scene] <= affinity_level
+            if scene > current and (not progressive_inventory(account) or self._unlocks[scene] <= affinity_level)
         ), None)
         if scene_id != next_scene:
             raise PreciousTimeRequestError("precious_scene_unavailable")

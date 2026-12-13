@@ -2,15 +2,21 @@
 
 Keep the original installation folder and launch **To Love Ru.exe** or **Jugar To Love Ru.exe** from there. A release build checks GitHub on startup and every six hours. If the check fails, the client tries again after 30 minutes. You can continue playing during the download. The next launch uses the new version.
 
+## What's new in v1.0.5
+
+- Explore redesigned profiles, pinboards, galleries and Feed. Open a photo to like it, comment or use the three-dot menu.
+- New online profiles start with **Everyone** visibility, including visitors without an account. Adjust each section in **Privacy**. Your saved choices stay in place.
+- Check item effects and your remaining balance before buying. Look up orders in **Shop → Purchase history** and filter your activity in **Game log → All**.
+- Compare rewards, costs and drop rates before each Gacha draw.
+- Missing English menu labels are back. Updated in-game guides and notices explain how the current service works.
+
 ## What's new in v1.0.4
 
-**The first English offline launch took 57.7% less time** on our test PC. The median fell from 177.9 to 75.2 seconds, saving 102.6 seconds.
+**Faster first launch**
 
-- The launcher installs 113 prepared files, including English dialogue, menu graphics and catalogs. A fresh setup can skip downloading the translation model and generating the English files locally.
-- Online play can install 742 game files directly. Offline play uses the copies inside Revival. The launcher transfers new files to Android in batches and verifies them against SHA-256 hashes.
-- If a part is unavailable, the launcher can use the previous setup process. It keeps existing saves and settings.
-
-We measured three fresh installations per version, from starting Play Offline setup to the launcher's game-ready signal. The packages, Android image and runtime dependencies were already available locally. Internet download time varies and is outside this measurement.
+- English menus and dialogue are ready to install. In testing, the first offline launch took 57.7% less time with downloads complete.
+- Online play downloads only the game files it needs.
+- Interrupted downloads resume from the last verified part. Your saves and settings stay in place.
 
 ## What's new in v1.0.3
 
@@ -45,7 +51,7 @@ $password = Read-Host 'Signing password' -AsSecureString
 2. From the repository root, build a version with three numeric components. Replace the sample repository with your own and choose a new output directory. For an existing channel, set `$key` and `$password` to the original credentials.
 
 ```powershell
-.\New-ClientRelease.ps1 -Version 1.0.4 -Repository 'owner/client' -SigningKey $key -Password $password -OutputDirectory "$HOME\TLR-1.0.4"
+.\New-ClientRelease.ps1 -Version 1.0.5 -Repository 'owner/client' -SigningKey $key -Password $password -OutputDirectory "$HOME\TLR-1.0.5"
 ```
 
 Use `-ServerUrl` to override the default HTTPS game server, `https://toloveru.fitnessapp.win/`. New profiles and older automatic saves without a server pick up this default. The launcher keeps existing custom addresses, CA certificates and saved **On this PC** selections.
@@ -53,7 +59,7 @@ Use `-ServerUrl` to override the default HTTPS game server, `https://toloveru.fi
 The optional `-ResourceBaseUrl` sets a download folder. For numbered parts use an HTTPS directory ending in `/resources/v1/` or a GitHub Release ending in `/releases/download/resources-v1/`. The built-in source is the [game data release](https://github.com/Capoeira-do-code/to-love-ru-gravure-chance-online/releases/tag/resources-v1). Existing player preferences take precedence.
 
 3. For this channel, attach all 16 numbered `tlr-104-*.pak.*` files to the **v1.0.4** GitHub Release with **ToLoveRu-client.zip** and **ToLoveRu-client.json**. Keep the names unchanged. Mark the completed release **Latest**. Keep both `resources-v1` and `v1.0.4` available when publishing later clients. A custom mirror can serve the new parts alongside its original parts in `/resources/v1/`. The build script creates local files only. Never publish your PFX or password.
-4. For subsequent updates, increase the version and repeat steps 2 and 3. Switching signing keys or repositories requires a new trusted installation.
+4. For **v1.0.5** and later updates, increase the version and attach only **ToLoveRu-client.zip** and **ToLoveRu-client.json** to the corresponding GitHub Release. Mark it **Latest** once both files are verified. Switching signing keys or repositories requires a new trusted installation.
 
 ## Verification
 

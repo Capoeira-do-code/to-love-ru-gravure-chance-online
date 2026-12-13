@@ -9,7 +9,7 @@ from uuid import uuid4
 import msgpack
 
 from local_card_evolution import PRO_SHOT, CardEvolution
-from local_costume_inventory import earned_costume_template
+from local_costume_inventory import earned_costume_template, owns_base_item, progressive_inventory
 from local_quest import OneChanceOffer
 from revival_catalog import RevivalCatalogError, RevivalDex
 from revival_profile_data import _read_fixtures
@@ -53,6 +53,13 @@ class CardCreationError(ValueError):
         self.reason = reason
 
 
+def _check_equipment(account: dict, field: str, template: int, *, earned: bool = False) -> None:
+    kind = _EQUIPMENT_KINDS[field]
+    if (f"{kind}:{template}" in account.get("gravure_disabled", ())
+            or (template and not earned and not owns_base_item(account, kind, template))):
+        raise CardCreationError(f"unavailable_{field}")
+
+
 def _photo_integer(parameters: Mapping[str, object], field: str) -> int:
     value = parameters.get(field, 0)
     if type(value) is float:
@@ -87,7 +94,9 @@ def shot_signature(card):
 
 def all_profile_cards(starter_cards: list[dict], account: Mapping[str, object]) -> list[dict]:
     """Return distinct copies of current card records before consumption filtering."""
-    cards = [*starter_cards, *account.get(CREATED_CARDS, ())]
+    # The seven donor photos are examples, not cards made by this player.
+    initial = () if progressive_inventory(account) else starter_cards
+    cards = [*initial, *account.get(CREATED_CARDS, ())]
     photos = account.get(CARD_PHOTO_OVERRIDES, {})
     growth = account.get(CARD_GROWTH, {})
     return [
@@ -163,14 +172,12 @@ class CardCreation:
                 return {"data": {}}
             raise CardCreationError("refresh_retake_inventory")
 
-        disabled = set(account.get("gravure_disabled", ()))
-        for field, kind in _EQUIPMENT_KINDS.items():
+        for field in _EQUIPMENT_KINDS:
             if photo[field] == card[field]:
                 continue
             if memory_film:
                 raise CardCreationError("memory_film_requires_same_scene")
-            if f"{kind}:{photo[field]}" in disabled:
-                raise CardCreationError(f"unavailable_{field}")
+            _check_equipment(account, field, photo[field])
 
         balance = 0 if balances is None else balances.get(film, 0)
         if type(balance) is not int or balance <= 0:
@@ -256,10 +263,9 @@ class CardCreation:
                     return {"data": {}}
             raise CardCreationError("unavailable_costume_id")
 
-        disabled = set(account.get("gravure_disabled", ()))
-        for field, kind in _EQUIPMENT_KINDS.items():
-            if f"{kind}:{photo[field]}" in disabled:
-                raise CardCreationError(f"unavailable_{field}")
+        for field in _EQUIPMENT_KINDS:
+            _check_equipment(account, field, photo[field],
+                             earned=field == "costume_id" and earned_template is not None)
 
         card = self._new_card(account, starter_cards, photo, max_cards, timestamp=timestamp)
         account.update({
@@ -294,8 +300,8 @@ class CardCreation:
             raise CardCreationError("no_matching_one_chance_offer")
         if offer.token in receipts:
             raise CardCreationError("one_chance_offer_already_settled")
-        if f"6:{photo['accessory_id']}" in account.get("gravure_disabled", ()):
-            raise CardCreationError("unavailable_accessory_id")
+        # The quest supplies the scene, but the player supplies the accessory.
+        _check_equipment(account, "accessory_id", photo["accessory_id"])
 
         card = self._new_card(account, starter_cards, photo, max_cards, retake_locked=True)
         account.update({

@@ -40,13 +40,19 @@ Move the pointer to the top center of the game window to show the toolbar. Use *
 
 Open **Profile** from the launcher or select your name or rank during a game. **Edit offline profile → Collection** shows your local collection. Sign in through the game on a compatible server to use the online features below.
 
+New profiles start with **Everyone** visibility, which includes visitors without an account. Open **Privacy** to choose who can see each section. Your wallet, messages, game log and purchase history stay private.
+
+Open a photo from **Gallery**, **Feed** or a pinboard to like it or leave a comment. The three-dot menu includes card details when available. Choose **Edit profile → Arrange** to align your pins, then **Save page** to keep the layout.
+
 | Coin Shop | Marketplace |
 | :---: | :---: |
 | ![Coin Shop with upgrade materials, energy and camera items](docs/screenshots/shop.png) | ![Marketplace listings with sellers, quantities and unit prices](docs/screenshots/marketplace.png) |
-| Spend game coins on items from the server's catalog. | Browse offers or list spare items for other players. |
+| Review item effects and your balance before buying. Look up previous orders in **Purchase history**. | Browse offers or list spare items for other players. |
 | **Gacha** | **Groups** |
 | ![Gacha draws with costs, ticket exchanges and drop rates](docs/screenshots/gacha.png) | ![A group post with an item from a member's collection](docs/screenshots/groups.png) |
-| Check **Drop rates** and the cost before a draw. | Share photos, poses and items with group members. |
+| Choose a draw and compare rewards, costs and **Drop rates**. | Share photos, poses and items with group members. |
+
+**Game log → All** brings together account activity, team lineups, gifts, missions and quest history. Filter online activity by date, category or search term.
 
 The screenshots use test profiles in the light **Studio** and dark **Sakura** themes. Your balances, event listings and available features depend on your save and server.
 

@@ -6,7 +6,7 @@ import re
 
 import msgpack
 
-from local_costume_inventory import earned_costume_template
+from local_costume_inventory import earned_costume_template, owns_base_item
 from local_card_enhancement import COIN_ITEM_ID, PLUS_FIELDS, CardEnhancement, owned_cards
 from profile_store import MAX_BALANCE, set_gravure_availability
 from revival_catalog import RevivalCatalog
@@ -106,6 +106,8 @@ class CardSale:
                 item_changes[str(item)] = balance - count
             else:
                 template = self._gravure.get((kind, item))
+                if template is not None and not owns_base_item(account, kind, template):
+                    raise CardSaleError("unavailable_sale_gravure")
                 if kind == _COSTUME and template is None:
                     template = earned_costume_template(account, item)
                 key = f"{kind}:{template}"

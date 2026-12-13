@@ -1059,7 +1059,11 @@ def _message_archive(source: Path, digest: str = MESSAGE_SHA256) -> list[tuple[s
     packed = source.read_bytes()
     if hashlib.sha256(packed).hexdigest() != digest:
         raise ValueError(f"The original {source.name} does not match the supported version.")
+    return _message_members(packed)
 
+
+def _message_members(packed: bytes) -> list[tuple[str, int, bytes]]:
+    """Unpack an already verified message archive, including in-memory overlays."""
     declared_size, = struct.unpack_from("<I", packed)
     if declared_size & 0x80000000:
         expanded = packed[4:]

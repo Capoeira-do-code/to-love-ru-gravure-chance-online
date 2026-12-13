@@ -1,7 +1,6 @@
 """Handle game-launched links and card exports in the Windows client."""
 
 from functools import lru_cache
-from html.parser import HTMLParser
 from io import BytesIO
 import re
 import subprocess
@@ -9,88 +8,95 @@ from urllib.parse import urlsplit
 
 from PIL import Image
 
+import english_menu_pages as english
+from english_menu_pages import PlainText  # Also used by callers inspecting the bundled HTML.
 from local_purchase_notices import purchase_notice_text, PURCHASE_NOTICE_PATHS
 
 PACKAGE = "jp.furyu.tologra"
 _HISTORY = re.compile(r"(?m)^\s*\* Hist #\d+:")
 DOCUMENTS = {
-    "terms": ("Terms of use", "利用規約", "content.html"),
-    "privacypolicy": ("Privacy policy", "プライバシーポリシー", "privacy_policy_android.html"),
-    "legal": ("Commercial transactions", "特定商取引法に基づく表示", "specific_trade_android.html"),
-    "settlement": ("Payment services", "資金決済法に基づく表示", "fund_settlement_android.html"),
-    "contact": ("Support", "お問い合わせ", "specific_trade_android.html"),
-    "copyright": ("Credits & licenses", "著作権", "copyright_android.html"),
+    "terms": ("Terms of Use", "利用規約", "content.html"),
+    "privacypolicy": ("Privacy Policy", "プライバシーポリシー", "privacy_policy_android.html"),
+    "appprivacypolicy": ("App Privacy Policy", "アプリケーション・プライバシーポリシー", "privacy_policy_android.html"),
+    "legal": ("Commercial Transactions", "特定商取引法に基づく表示", "specific_trade_android.html"),
+    "settlement": ("Payment Services", "資金決済法に基づく表示", "fund_settlement_android.html"),
+    "contact": ("Contact", "お問い合わせ", "specific_trade_android.html"),
+    "save_details": ("Save Your Details", "引き継ぎコード", ""),
+    "copyright": ("Copyright and Credits", "著作権", "copyright_android.html"),
     "refund": ("Refunds", "払い戻し", "fund_settlement_android.html"),
-    "store": ("Game store", "ストア", ""),
-    "site": ("Game website", "公式サイト", ""),
+    "store": ("Game Store", "ストア", ""),
+    "site": ("Game Website", "公式サイト", ""),
 }
 
+_PAGE_FILES = {
+    "content.html": "terms",
+    "privacy_policy_android.html": "appprivacypolicy",
+    "copyright_android.html": "copyright",
+    "specific_trade_android.html": "legal",
+    "fund_settlement_android.html": "settlement",
+}
 
-class PlainText(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.parts = []
-        self.skip = 0
-
-    def handle_starttag(self, tag, attrs):
-        if tag in ("head", "style", "script"):
-            self.skip += 1
-        if not self.skip and tag in ("p", "div", "br", "li", "h1", "h2", "h3", "dt", "dd", "tr", "address"):
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag):
-        if tag in ("head", "style", "script"):
-            self.skip = max(0, self.skip - 1)
-        if not self.skip and tag in ("p", "div", "h1", "h2", "li", "dd", "tr"):
-            self.parts.append("\n\n" if tag in ("p", "h1", "h2") else "\n")
-
-    def handle_data(self, data):
-        if not self.skip:
-            self.parts.append(re.sub(r"\s+", " ", data))
-
-    def text(self):
-        return re.sub(r"\n{3,}", "\n\n", re.sub(r" *\n *", "\n", "".join(self.parts))).strip()
+_ENGLISH_PAGES = {
+    "terms": english.TERMS,
+    "privacypolicy": english.WEBSITE_PRIVACY,
+    "appprivacypolicy": english.APP_PRIVACY,
+    "contact": english.CONTACT,
+    "save_details": english.SAVE_DETAILS,
+    "refund": english.REFUNDS,
+    "store": english.STORE,
+    "site": english.WEBSITE,
+}
 
 
 @lru_cache(maxsize=2)
 def original_pages(state):
     from revival_english import _message_archive
 
-    pages = {}
-    for name, _, raw in _message_archive(state / "data/recovered-assets/message/msg_System.lzs"):
-        if name.endswith(".html"):
-            parser = PlainText()
-            parser.feed(raw.decode("utf-8-sig"))
-            parser.close()
-            pages[name] = parser.text()
-    return pages
+    return {name: english.plain_text(raw) for name, _, raw in
+            _message_archive(state / "data/recovered-assets/message/msg_System.lzs") if name.endswith(".html")}
+
+
+def _english_document(state, key, member, address):
+    if "/" + key in PURCHASE_NOTICE_PATHS:
+        return purchase_notice_text("/" + key, "en")[1]
+    if key == "copyright":
+        try:
+            return english.section_text(english.copyright_sections(original_pages(state)[member]))
+        except (OSError, KeyError, ValueError):
+            return "The game credits and license are missing or damaged. Check Game files in the launcher."
+    if key == "site" and not (address.hostname == "www.cs.furyu.jp" and
+                               address.path.lower().rstrip("/") in ("/toloveru-app", "/toloveru-app/index.html")):
+        host = (address.hostname or "")[:255]
+        return ("This link has no saved page. The game keeps external browsing disabled. "
+                "Open Menu > Help for instructions or Menu > Contact for support.\n\n" + host).strip()
+    return english.section_text(_ENGLISH_PAGES[key])
 
 
 def document(state, url, locale):
     """No page fetches or arbitrary links. Never forward a query string to the UI."""
     address = urlsplit(url)
     parts = address.path.lower().strip("/").split("/")
-    key = next((p for p in parts if p in DOCUMENTS), "site")
+    key = next((p for p in parts if p in DOCUMENTS), _PAGE_FILES.get(parts[-1], "site"))
     if address.scheme == "mailto":
-        key = "contact"
+        # Transfer Data can compose a message to the player's own address. Never echo the body or ID.
+        key = "save_details" if not address.path and locale == "en" else "contact"
     elif address.scheme == "market" or address.hostname == "play.google.com" or "redirect_store" in parts:
         key = "store"
-    elif address.hostname == "henkin.furyu-otome.jp":
+    elif address.hostname in ("henkin.furyu-otome.jp", "test-henkin.furyu-otome.jp"):
         key = "refund"
-    en = locale == "en"
     title, jp, member = DOCUMENTS[key]
+    if locale == "en":
+        return {"title": title, "text": _english_document(state, key, member, address)}
+
     paragraphs = []
     if "/" + key in PURCHASE_NOTICE_PATHS:
         paragraphs.append(purchase_notice_text("/" + key, locale)[1])
-    elif key == "contact":
-        paragraphs.append("For help with your current account, contact your server administrator." if en else
-                          "現在のアカウントについては、サーバー管理者にお問い合わせください。")
+    elif key in ("contact", "save_details"):
+        paragraphs.append("現在のアカウントについては、サーバー管理者にお問い合わせください。")
     elif key == "store":
-        paragraphs.append("Use the in-game shop for items. This edition does not use Google Play billing." if en else
-                          "アイテムはゲーム内のショップで入手できます。Google Play 決済は利用できません。")
+        paragraphs.append("アイテムはゲーム内のショップで入手できます。Google Play 決済は利用できません。")
     elif key == "refund":
-        paragraphs.append("The original refund page is not included. Purchases here use in-game balances only." if en else
-                          "元の払い戻しページは含まれていません。このゲームはゲーム内通貨のみを使用します。")
+        paragraphs.append("元の払い戻しページは含まれていません。このゲームはゲーム内通貨のみを使用します。")
     if member:
         try:
             content = original_pages(state)[member]
@@ -98,15 +104,13 @@ def document(state, url, locale):
                 section = re.search("■お問い合わせ[^■]+", content)
                 if section:
                     content = section[0].strip()
-            paragraphs.extend(["Original game archive · Japanese" if en else "オリジナル版の記録", content])
+            paragraphs.extend(["オリジナル版の記録", content])
         except (OSError, KeyError, ValueError):
-            paragraphs.append("The original document is missing. Check Game files in the launcher." if en else
-                              "元の文書が見つかりません。ゲームファイルを確認してください。")
+            paragraphs.append("元の文書が見つかりません。ゲームファイルを確認してください。")
     if key == "site":
-        paragraphs.extend(["This page was not archived with the game. External browsing is disabled." if en else
-                           "このページはゲームに保存されていません。外部ブラウザは使用できません。",
+        paragraphs.extend(["このページはゲームに保存されていません。外部ブラウザは使用できません。",
                            (address.hostname or "")[:255]])
-    return {"title": title if en else jp, "text": "\n\n".join(paragraphs).strip()}
+    return {"title": jp, "text": "\n\n".join(paragraphs).strip()}
 
 
 def _game_intent(dump):

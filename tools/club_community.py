@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS feed (
     kind INTEGER NOT NULL, item INTEGER, photo INTEGER UNIQUE REFERENCES photos(id) ON DELETE CASCADE,
     receipt TEXT, UNIQUE(owner,receipt));
 CREATE INDEX IF NOT EXISTS feed_owner ON feed(owner,id);
+CREATE TABLE IF NOT EXISTS hidden_photos (
+    event INTEGER PRIMARY KEY REFERENCES feed(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS feed_likes (
     event INTEGER REFERENCES feed(id) ON DELETE CASCADE, sender TEXT NOT NULL, created INTEGER NOT NULL,
     PRIMARY KEY(event,sender));
@@ -44,7 +46,20 @@ CREATE TABLE IF NOT EXISTS post_media (
     post INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE, kind INTEGER NOT NULL, item INTEGER,
     photo INTEGER REFERENCES photos(id) ON DELETE CASCADE);
 """
-FEED_OPS = frozenset(("feed", "topPhotos", "react", "comment", "comments", "removeComment", "removeEvent"))
+FEED_OPS = frozenset(("feed", "topPhotos", "photo", "react", "comment", "comments", "removeComment", "removeEvent"))
+
+
+def gallery(db, owner, viewer):
+    """Return reaction summaries without exposing the underlying media or card links."""
+    return [{"id": photo, "source": "game", "caption": caption, "created": created,
+             "event": event, "likes": likes, "liked": bool(liked), "count": comments}
+            for photo, caption, created, event, likes, liked, comments in db.execute("""
+                SELECT p.id,p.caption,p.created,f.id,
+                       (SELECT count(*) FROM feed_likes WHERE event=f.id),
+                       EXISTS(SELECT 1 FROM feed_likes WHERE event=f.id AND sender=?),
+                       (SELECT count(*) FROM comments WHERE event=f.id)
+                FROM game_photos p JOIN feed f ON f.photo=p.id AND p.owner=f.owner
+                WHERE p.owner=? ORDER BY p.id DESC""", (viewer, owner))]
 
 
 def record_draw(db, profiles, owner, units, receipt=None):
@@ -61,11 +76,10 @@ def native_reward(profiles, owner, rewards):
     """Best effort after the inventory write. A feed error cannot invalidate a paid draw."""
     if not getattr(profiles, "collection_tables", None) or getattr(profiles, "guest_slot", None):
         return
-    from player_club import SCHEMA as full_schema
+    from player_club import initialize_database
     try:
         with closing(sqlite3.connect(profiles.store.directory.parent / "club.sqlite3", timeout=1)) as db, db:
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='feed'").fetchone():
-                db.executescript(full_schema)
+            initialize_database(db)
             record_draw(db, profiles, owner, rewards)
     except (OSError, sqlite3.Error):
         logging.getLogger(__name__).exception("Could not record a game reward in the Club")
@@ -114,6 +128,30 @@ def feed(service, db, op, args, viewer, accounts, relation, person):
                  "canDelete": viewer in (sender, owner), **_likes(db, "comment_likes", "comment", c, viewer)}
                 for c,sender,text,t in rows if sender in accounts][::-1]
 
+    if op == "photo":
+        photo = _number(args.get("id"))
+        row = db.execute("""
+            SELECT f.id,p.owner,p.caption,p.created,h.event IS NULL
+            FROM game_photos p JOIN feed f ON p.id=f.photo AND p.owner=f.owner
+            LEFT JOIN hidden_photos h ON h.event=f.id WHERE p.id=?""", (photo,)).fetchone()
+        if not row or not visible(row[1], photo):
+            raise AccountError("Photo unavailable or private.")
+        event, author, caption, created, listed = row
+        mine = viewer == author
+        result = {"id": event, "author": person(author), "photo": photo, "caption": caption,
+                  "time": created, "mine": mine, "listed": bool(listed),
+                  "count": db.execute("SELECT count(*) FROM comments WHERE event=?", (event,)).fetchone()[0],
+                  "comments": discussion(event, author, 50), **_likes(db, "feed_likes", "event", event, viewer)}
+        if _allowed(pages[author], "cards", mine, relation(viewer, author) == "friend"):
+            links = dict(db.execute("SELECT card,scene FROM card_captures WHERE owner=? AND photo=?",
+                                    (author, photo)))
+            if links:
+                keys = game.shot_keys(service.profiles, accounts[author], set(links))
+                cards = game.collection(service.profiles, author, accounts[author], {"cards"})["cards"]
+                result["card"] = next((dict(c, hasPhoto=True) for c in cards
+                                       if c["id"] in links and keys.get(c["id"]) == links[c["id"]]), None)
+        return result
+
     if op in ("feed", "topPhotos"):
         top = op == "topPhotos"
         before = _number(args.get("before", 2**53-1), 1, 2**53-1)
@@ -122,11 +160,13 @@ def feed(service, db, op, args, viewer, accounts, relation, person):
         if top:
             # A weekly ranking is based on reactions in the last seven days, including older shots.
             rows = db.execute(select + """,count(l.sender) FROM feed f LEFT JOIN feed_likes l
-                ON l.event=f.id AND l.created>=? WHERE f.photo IS NOT NULL GROUP BY f.id
+                ON l.event=f.id AND l.created>=? WHERE f.photo IS NOT NULL
+                AND f.id NOT IN (SELECT event FROM hidden_photos) GROUP BY f.id
                 ORDER BY count(l.sender) DESC, f.id DESC""", (int(time()) - 604800,))
         else:
             restrict = {"all": "", "rare": " AND f.photo IS NULL", "photos": " AND f.photo IS NOT NULL"}[category]
-            rows = db.execute(select + ",0 FROM feed f WHERE f.id<?" + restrict + " ORDER BY f.id DESC", (before,))
+            rows = db.execute(select + ",0 FROM feed f WHERE f.id<? AND f.id NOT IN (SELECT event FROM hidden_photos)"
+                              + restrict + " ORDER BY f.id DESC", (before,))
         events = []
         for event,author,created,kind,item,pic,score in rows:
             if not visible(author, pic):
@@ -154,7 +194,11 @@ def feed(service, db, op, args, viewer, accounts, relation, person):
     if op == "removeEvent":
         if viewer != author:
             raise AccountError("Only the author can remove a post.")
-        db.execute("DELETE FROM feed WHERE id=?", (event,))
+        if record[1]:
+            # Hiding a photo in Feed leaves its gallery discussion intact.
+            db.execute("INSERT OR IGNORE INTO hidden_photos VALUES(?)", (event,))
+        else:
+            db.execute("DELETE FROM feed WHERE id=?", (event,))
         return {"ok":True}
     if op == "react" and "comment" not in args:
         return _reaction(db, "feed_likes", "event", event, viewer, args)

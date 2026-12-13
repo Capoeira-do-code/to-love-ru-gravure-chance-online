@@ -8,6 +8,13 @@ DROPPED_COSTUME_TEMPLATES = frozenset((20013100, 40201400, 40202400, 40203400))
 SSR_DRAW_COSTUMES = (40600100, 40105100, 40204700, 40706800, 40503700)
 LOCAL_COSTUME_REWARDS = DROPPED_COSTUME_TEMPLATES | frozenset(SSR_DRAW_COSTUMES)
 EARNED_COSTUMES = "earned_costumes"
+GRAVURE_UNLOCKED = "gravure_unlocked"
+# The tutorial uses the second character's basic outfit, pose 1, background 2
+# and accessory 1. Give each other character its matching basic outfit too.
+_STARTER_GEAR = (
+    "1:20023100", "6:1", "5:2", "3:1",  # Preserve the native first-shot ordering.
+    "1:20013100", "1:20033100", "1:20043100", "1:20053100", "1:20063100", "1:20073100", "1:20083100",
+)
 COSTUME_REWARD_RECEIPTS = "quest_enemy_costume_receipts"
 _FIRST_LOCAL_INSTANCE = 1_000_000_000
 _MAX_LOCAL_INSTANCE = (1 << 31) - 1
@@ -17,6 +24,28 @@ class CostumeInventoryError(ValueError):
     def __init__(self, reason: str):
         super().__init__(reason)
         self.reason = reason
+
+
+def initial_wardrobe(timestamp: int) -> dict[str, int]:
+    return dict.fromkeys(_STARTER_GEAR, timestamp)
+
+
+def progressive_inventory(account: Mapping[str, object]) -> bool:
+    # Missing means a legacy save. An explicitly empty collection stays empty.
+    return GRAVURE_UNLOCKED in account
+
+
+def owns_base_item(account: Mapping[str, object], kind: int, item_id: int) -> bool:
+    return not progressive_inventory(account) or f"{kind}:{item_id}" in account[GRAVURE_UNLOCKED]
+
+
+def communication_models(meta: dict) -> tuple[int, ...]:
+    """Map Master 1 model and colour to the native communication picker."""
+    model, color = meta["model"], meta.get("cos_color", 0)
+    selection = 100 * model + 10 * color + (4 if meta.get("rarity", 0) >= 4 else 1)
+    if color and model in (15, 16, 17, 18):
+        return selection, 100 * model + 1 + color
+    return (selection,)
 
 
 def earned_costume_template(account: Mapping[str, object], instance: int) -> int | None:
@@ -35,12 +64,23 @@ class CostumeInventory:
         self._starter_costumes = tuple(row for row in self._starter_rows if str(row["kind"]) == "1")
         self._templates = frozenset(int(row["item_id"]) for row in self._starter_costumes)
         self._reserved_ids = frozenset(int(row["id"]) for row in self._starter_rows) | self._templates
+        self._catalog = {f"{row['kind']}:{row['item_id']}": row for row in self._starter_rows}
+
+    def _base_rows(self, account):
+        if not progressive_inventory(account):
+            yield from self._starter_rows
+            return
+        for key, timestamp in account[GRAVURE_UNLOCKED].items():
+            row = self._catalog.get(key)
+            if row is not None:
+                # The native fixture mixes numeric strings and integers.
+                yield dict(row, create_time=str(timestamp) if isinstance(row.get("create_time"), str) else timestamp)
 
     def rows(self, account: Mapping[str, object]) -> list[dict]:
         disabled = set(account.get("gravure_disabled", ()))
         used = {str(instance) for instance in account.get("consumed_costumes", ())}
         return [
-            row for row in (*self._starter_rows, *account.get(EARNED_COSTUMES, {}).values())
+            row for row in (*self._base_rows(account), *account.get(EARNED_COSTUMES, {}).values())
             if f"{row['kind']}:{row['item_id']}" not in disabled
             and (str(row["kind"]) != "1" or str(row["id"]) not in used)
         ]
@@ -49,8 +89,10 @@ class CostumeInventory:
         """Return live and spent copies by template, including hidden live copies."""
         used = {str(instance) for instance in account.get("consumed_costumes", ())}
         counts = {}
-        for row in (*self._starter_costumes, *account.get(EARNED_COSTUMES, {}).values()):
-            item_id = row["item_id"]
+        for row in (*self._base_rows(account), *account.get(EARNED_COSTUMES, {}).values()):
+            if str(row["kind"]) != "1":
+                continue
+            item_id = int(row["item_id"])
             live, spent = counts.get(item_id, (0, 0))
             counts[item_id] = (live, spent + 1) if str(row["id"]) in used else (live + 1, spent)
         return counts

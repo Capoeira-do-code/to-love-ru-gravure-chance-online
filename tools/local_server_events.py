@@ -89,6 +89,9 @@ def gem_request(account: dict, defaults: dict, options: dict, request: dict, *, 
     """Run inside the account lock. A debit against the quota and credit are one file edit."""
     from local_profile import GEM_ITEM_IDS, common_balances
 
+    if (request.get("action") not in ("gems", "buy_gems")
+            or request.keys() - {"action", "amount", "receipt", "nonce", "key"}):
+        raise AccountError("Only free gem claims are supported.")
     resets = _boundaries(int(time()) if now is None else now)
     period, limit = options["gem_period"], options["free_gems"]
     enabled = enabled and options.get("purchases_enabled", True) and limit > 0
