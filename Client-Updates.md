@@ -2,6 +2,21 @@
 
 Keep the original installation folder and launch **To Love Ru.exe** or **Jugar To Love Ru.exe** from there. A release build checks GitHub on startup and every six hours. If the check fails, the client tries again after 30 minutes. You can continue playing during the download. The next launch uses the new version.
 
+To update from **v1.0.5**, choose **Settings → Check for updates**. Once the launcher confirms the download, finish your game, close the launcher and open it again.
+
+## What's new in v1.0.6
+
+- **Launcher.** Home has new angled buttons. For future updates, use **Restart & update** next to the version number once the download is verified. Finish any game sessions and file installations first. Click the version number to read the current notes, then open **Older release notes** or **Credits** separately.
+- **Offline camera.** Turn on **Gameplay → Offline play → 360° Shot rotation** to rotate the camera horizontally without a drag limit in **Shot** and **Pro Shot**. This option starts off and applies on your next offline launch.
+- **Player Club.** Your pinboard is now your profile cover. Undo and redo edits before saving. Scroll down to see the photos and rare pulls that a player has shared with you.
+- **Game log.** Browse activity by day. Open **Dates** to set a range, or narrow the list by category or keyword.
+- **Gem packs.** Preview the original pack sizes and prices in the shop. Payments are disabled. Free gem claims still depend on the server's allowance.
+
+**On updated servers**
+
+- **Contests.** After the tutorial, enter up to five photo cards in an active round. The game and Player Club share vote energy. Each vote costs one unit. **Skip** is free.
+- **New online accounts.** Start with eight basic outfits, one pose, one background and one accessory. Create your first photo card in the tutorial. Existing players keep their collections.
+
 ## What's new in v1.0.5
 
 - Explore redesigned profiles, pinboards, galleries and Feed. Open a photo to like it, comment or use the three-dot menu.
@@ -51,7 +66,7 @@ $password = Read-Host 'Signing password' -AsSecureString
 2. From the repository root, build a version with three numeric components. Replace the sample repository with your own and choose a new output directory. For an existing channel, set `$key` and `$password` to the original credentials.
 
 ```powershell
-.\New-ClientRelease.ps1 -Version 1.0.5 -Repository 'owner/client' -SigningKey $key -Password $password -OutputDirectory "$HOME\TLR-1.0.5"
+.\New-ClientRelease.ps1 -Version 1.0.6 -Repository 'owner/client' -SigningKey $key -Password $password -OutputDirectory "$HOME\TLR-1.0.6"
 ```
 
 Use `-ServerUrl` to override the default HTTPS game server, `https://toloveru.fitnessapp.win/`. New profiles and older automatic saves without a server pick up this default. The launcher keeps existing custom addresses, CA certificates and saved **On this PC** selections.

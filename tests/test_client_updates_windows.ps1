@@ -93,6 +93,8 @@ $flags = [Reflection.BindingFlags]'Static,NonPublic,Public'
 $stageUpdate = $updates.GetMethod('Stage', $flags)
 $checkRelease = $updates.GetMethod('CheckRelease', $flags)
 $check = $updates.GetMethod('CheckInstalled', $flags)
+$prepareRestart = $updates.GetMethod('PrepareRestart', $flags)
+$available = $updates.GetProperty('AvailableVersion', $flags)
 $readSettings = $assembly.GetType('LauncherSettings',$true).GetMethod('Read',$flags)
 $json = [Web.Script.Serialization.JavaScriptSerializer]::new()
 [string]$settings = Join-Path $work 'settings.json'
@@ -132,6 +134,7 @@ if (!$offline.Failed -or $offline.ReadyVersion -or $offline.Message -notmatch 'G
 }
 Assert-ManualCheck $stale 'up to date'
 Assert-ManualCheck $forged 'verify' -Failed
+if ($available.GetValue($null)) { throw 'An unsigned or outdated descriptor exposed the Update action.' }
 if (Test-Path -LiteralPath (Join-Path $install '.client-releases')) {
     throw 'The check created an update cache before finding a valid newer release.'
 }
@@ -142,6 +145,7 @@ try {
     $zipBytes[128] = $zipBytes[128] -bxor 1
     Assert-Rejected { $stageUpdate.Invoke($null, @($install, $descriptor, $zip)) } 'Invalid package digest'
     Assert-ManualCheck $descriptor 'verify' -Failed -ExpectZip
+    if ($available.GetValue($null) -ne '1.0.2') { throw 'The verified release should be available to retry.' }
     if (Test-Path -LiteralPath $sealed) { throw 'A rejected update became visible.' }
     $zipBytes[128] = $zipBytes[128] -bxor 1
     # Stage directly in a separate cache so the manual check starts from 1.0.1.
@@ -152,6 +156,17 @@ try {
     Assert-Rejected { $stageUpdate.Invoke($null, @($install, $descriptor, $zip)) } 'already been installed'
 } finally { $zip.Dispose() }
 $null = $check.Invoke($null, @($sealed, '1.0.2'))
+$launchArgs = [string[]]@('-CheckClientPackage','1.0.2')
+Assert-Rejected { $prepareRestart.Invoke($null, @($install, '1.0.1', $launchArgs)) } 'No newer'
+$restart = $prepareRestart.Invoke($null, @($install, '1.0.2', $launchArgs))
+if ($restart.FileName -ne $entry -or $restart.WorkingDirectory -ne $install -or $restart.UseShellExecute) {
+    throw 'The restart action must reuse the installed launcher and its rollback checks.'
+}
+$restart.WindowStyle = 'Hidden'
+$process = [Diagnostics.Process]::Start($restart)
+try {
+    if (!$process.WaitForExit(45000) -or $process.ExitCode -ne 0) { throw 'The staged client did not start.' }
+} finally { $process.Dispose() }
 $updated = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $sealed 'To Love Ru.exe')))
 $readUpdated = $updated.GetType('LauncherSettings',$true).GetMethod('Read',$flags)
 [string]$profile = Join-Path $work 'updated-settings.json'
@@ -191,6 +206,8 @@ if ($resolved -ne $state) { throw 'Versioned client resolved a different state r
 Test-Launch '1.0.2'
 & (Join-Path $install 'Rollback-Client.ps1')
 Assert-ManualCheck $descriptor 'on hold'
+if ($available.GetValue($null)) { throw 'A held release must not appear as an available update.' }
+Assert-Rejected { $prepareRestart.Invoke($null, @($install, '1.0.2', $launchArgs)) } 'on hold'
 Test-Launch '1.0.1'
 & (Join-Path $install 'Rollback-Client.ps1') -Restore
 Test-Launch '1.0.2'
@@ -198,6 +215,7 @@ $scriptFile = Join-Path $sealed 'Start-Local.ps1'
 $before = [IO.File]::ReadAllBytes($scriptFile)
 [IO.File]::AppendAllText($scriptFile, '# invalid')
 Assert-Rejected { $check.Invoke($null, @($sealed, '1.0.2')) } 'Client file verification failed'
+Assert-Rejected { $prepareRestart.Invoke($null, @($install, '1.0.2', $launchArgs)) } 'Client file verification failed'
 Assert-ManualCheck $descriptor 'verify' -Failed
 Test-Launch '1.0.1'
 [IO.File]::WriteAllBytes($scriptFile, $before)

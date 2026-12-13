@@ -109,7 +109,7 @@ def _likes(db, table, column, target, viewer):
     return {"likes": count, "liked": bool(liked)}
 
 
-def feed(service, db, op, args, viewer, accounts, relation, person):
+def feed(service, db, op, args, viewer, accounts, relation, person, *, owner=None):
     from player_club import _number, _text, _allowed, _page, _choice
     pages = {}
 
@@ -165,8 +165,12 @@ def feed(service, db, op, args, viewer, accounts, relation, person):
                 ORDER BY count(l.sender) DESC, f.id DESC""", (int(time()) - 604800,))
         else:
             restrict = {"all": "", "rare": " AND f.photo IS NULL", "photos": " AND f.photo IS NOT NULL"}[category]
+            params = (before,)
+            if owner is not None:
+                restrict += " AND f.owner=?"
+                params += (owner,)
             rows = db.execute(select + ",0 FROM feed f WHERE f.id<? AND f.id NOT IN (SELECT event FROM hidden_photos)"
-                              + restrict + " ORDER BY f.id DESC", (before,))
+                              + restrict + " ORDER BY f.id DESC", params)
         events = []
         for event,author,created,kind,item,pic,score in rows:
             if not visible(author, pic):

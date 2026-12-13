@@ -5,6 +5,8 @@
         Background="{DynamicResource UiBackground}" Foreground="{DynamicResource UiText}" UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display" xml:lang="en-US">
     <Window.Resources>
+        <CornerRadius x:Key="UiRadius">4</CornerRadius>
+        <CornerRadius x:Key="UiInnerRadius">3</CornerRadius>
         <Style x:Key="SectionHeading" TargetType="TextBlock">
             <Setter Property="FontSize" Value="16"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -24,7 +26,7 @@
         <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource UiIconButton}"/>
         <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource UiQuietButton}">
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Height" Value="64"/>
             <Setter Property="Width" Value="72"/>
             <Setter Property="Padding" Value="0"/>
@@ -34,22 +36,82 @@
                     <DataTemplate>
                         <StackPanel>
                             <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}"
-                                       FontFamily="Segoe MDL2 Assets" FontSize="17" HorizontalAlignment="Center"/>
+                                       FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="19" HorizontalAlignment="Center"/>
                             <TextBlock Text="{Binding}" Margin="0,7,0,0" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </DataTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Scale the cut corners with each action. Keep the border, hover
+             and keyboard focus on the same outline. -->
+        <PathGeometry x:Key="ActionEdge" Figures="M0,6 L6,0 100,0 100,34 94,40 0,40 Z"/>
+        <ControlTemplate x:Key="ActionSurface" TargetType="Button">
+            <Grid x:Name="Surface" SnapsToDevicePixels="False">
+                <!-- Keep the stretchable paths out of the button's desired size. -->
+                <Canvas>
+                    <Grid Width="{TemplateBinding ActualWidth}" Height="{TemplateBinding ActualHeight}">
+                        <Path x:Name="Rim" Data="{DynamicResource ActionEdge}" Stretch="Fill" Fill="{TemplateBinding Background}"
+                              Margin="0,3,0,-3" Opacity=".6" Visibility="Collapsed"/>
+                        <Path Data="{DynamicResource ActionEdge}" Stretch="Fill" Fill="{TemplateBinding Background}"
+                              Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1"/>
+                        <Path x:Name="Sheen" Data="{DynamicResource ActionEdge}" Stretch="Fill" Margin="1" Visibility="Collapsed">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.65">
+                                    <GradientStop Color="#50FFB0CA" Offset="0"/>
+                                    <GradientStop Color="#00FFFFFF" Offset=".55"/>
+                                    <GradientStop Color="#25211F70" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+                        <Path x:Name="State" Data="{DynamicResource ActionEdge}" Stretch="Fill" StrokeThickness="2"/>
+                    </Grid>
+                </Canvas>
+                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                  Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"/>
+                <Path x:Name="Glint" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,6,0"
+                      Fill="{TemplateBinding Foreground}" Opacity=".88" Visibility="Collapsed"
+                      Data="M8,0 Q8,5 13,5 Q8,5 8,10 Q8,5 3,5 Q8,5 8,0 Z M2,8 L4,10 2,12 0,10 Z"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="Tag" Value="Preferred">
+                    <Setter TargetName="Rim" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="Sheen" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="Glint" Property="Visibility" Value="Visible"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="State" Property="Fill" Value="{DynamicResource UiOverlay}"/>
+                    <Setter TargetName="State" Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+                    <Setter TargetName="State" Property="Opacity" Value=".55"/>
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter TargetName="State" Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+                    <Setter TargetName="State" Property="Opacity" Value="1"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter TargetName="State" Property="Fill" Value="#300D1021"/>
+                    <Setter TargetName="Rim" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="Surface" Property="RenderTransform">
+                        <Setter.Value><TranslateTransform Y="1"/></Setter.Value>
+                    </Setter>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter TargetName="Surface" Property="Opacity" Value=".53"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
         <Style x:Key="HomeAction" TargetType="Button" BasedOn="{StaticResource UiButton}">
+            <Setter Property="Template" Value="{StaticResource ActionSurface}"/>
             <Setter Property="MinHeight" Value="40"/>
             <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Foreground" Value="White"/>
         </Style>
         <Style x:Key="HubAction" TargetType="Button" BasedOn="{StaticResource UiButton}">
+            <Setter Property="Template" Value="{StaticResource ActionSurface}"/>
             <Setter Property="MinHeight" Value="40"/>
             <Setter Property="Background" Value="{DynamicResource UiPanel}"/>
-            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="8,0,0,0"/>
             <Setter Property="MinWidth" Value="40"/>
             <Setter Property="Padding" Value="12,4"/>
@@ -58,7 +120,7 @@
                     <DataTemplate>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}"
-                                       FontFamily="Segoe MDL2 Assets" FontSize="15" VerticalAlignment="Center"/>
+                                       FontFamily="Segoe MDL2 Assets" FontWeight="Normal" Foreground="{DynamicResource UiAccent}" FontSize="15" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding}" Margin="8,0,0,0" Visibility="{Binding Visibility, ElementName=SocialLabel}"/>
                         </StackPanel>
                     </DataTemplate>
@@ -66,23 +128,26 @@
             </Setter>
         </Style>
         <Style x:Key="StartAction" TargetType="Button" BasedOn="{StaticResource HomeAction}">
-            <Setter Property="Width" Value="174"/>
-            <Setter Property="Height" Value="46"/>
+            <Style.Resources>
+                <PathGeometry x:Key="ActionEdge" Figures="M0,11 L11,0 184,0 184,39 173,50 0,50 Z"/>
+            </Style.Resources>
+            <Setter Property="Width" Value="184"/>
+            <Setter Property="Height" Value="50"/>
             <Setter Property="Padding" Value="6"/>
-            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontSize" Value="16"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="BorderBrush" Value="#60FFFFFF"/>
-            <Setter Property="Background" Value="#B019191F"/>
+            <Setter Property="BorderBrush" Value="#B2F5E6FF"/>
+            <Setter Property="Background" Value="#D51D1930"/>
             <Style.Triggers>
                 <Trigger Property="Tag" Value="Preferred">
                     <Setter Property="Foreground" Value="{DynamicResource UiOnAccent}"/>
-                    <Setter Property="BorderThickness" Value="0"/>
                     <Setter Property="Background" Value="{DynamicResource UiAccent}"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource UiAccent}"/>
+                    <Setter Property="BorderBrush" Value="#DFFFE8F6"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="StopAction" TargetType="Button" BasedOn="{StaticResource UiDangerButton}">
+            <Setter Property="Template" Value="{StaticResource ActionSurface}"/>
             <Setter Property="Width" Value="86"/>
             <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Content" Value="Stop"/>
@@ -108,7 +173,7 @@
                                           HorizontalAlignment="Left">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="HeaderFace" CornerRadius="6" MinHeight="44" Padding="4,0,10,0"
+                                        <Border x:Name="HeaderFace" CornerRadius="3" MinHeight="44" Padding="4,0,10,0"
                                                 Background="Transparent">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Path x:Name="Arrow" Data="M 0,0 L 4,4 L 8,0" Stroke="{TemplateBinding Foreground}"
@@ -147,8 +212,12 @@
     <DockPanel Grid.IsSharedSizeScope="True" Background="{DynamicResource UiBackground}">
         <Border DockPanel.Dock="Left" Background="{DynamicResource UiSide}" BorderBrush="{DynamicResource UiSoft}" BorderThickness="0,0,1,0" Padding="8,13">
             <DockPanel>
-                <Button x:Name="HomeOpen" DockPanel.Dock="Top" Style="{StaticResource RailButton}" Tag="&#xE80F;"
-                        Content="Home" Margin="0,3,0,13" Background="{DynamicResource UiTint}" Foreground="{DynamicResource UiAccent}"/>
+                <Grid DockPanel.Dock="Top" Margin="0,3,0,13">
+                    <Button x:Name="HomeOpen" Style="{StaticResource RailButton}" Tag="&#xE80F;" Margin="0"
+                            Content="Home" Background="{DynamicResource UiTint}" Foreground="{DynamicResource UiAccent}"/>
+                    <Path Data="M0,0 L3,3 3,35 0,38 Z" Fill="{DynamicResource UiAccent}" VerticalAlignment="Center"
+                          HorizontalAlignment="Left" IsHitTestVisible="False"/>
+                </Grid>
                 <Button x:Name="SettingsOpen" DockPanel.Dock="Bottom" Style="{StaticResource RailButton}" Tag="&#xE713;" Content="Settings"
                         ToolTip="Connection, language, display and updates" AutomationProperties.Name="Settings" />
                 <StackPanel>
@@ -166,6 +235,15 @@
             <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource UiBorder}" BorderThickness="0,1,0,0" Background="{DynamicResource UiSide}" Padding="24,5,16,5">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Left" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource UiMuted}" Text="&#xE95E;" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                    <Button x:Name="ClientUpdate" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}"
+                            Template="{StaticResource ActionSurface}" Padding="12,4" MinHeight="30" Visibility="Collapsed" Margin="6,0,0,0"
+                            ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{Binding Text,ElementName=UpdateLabel}"
+                            AutomationProperties.HelpText="{Binding ToolTip, RelativeSource={RelativeSource Self}}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="UpdateGlyph" Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="13" FontWeight="Normal" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="UpdateLabel" Text="Update" FontSize="12" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="ClientVersion" DockPanel.Dock="Right" Style="{StaticResource QuietButton}"
                             Padding="8,4" MinHeight="28" Margin="8,0,0,0" Foreground="{DynamicResource UiAccent}"
                             ToolTip="Release notes and credits" AutomationProperties.Name="Release notes and credits">
@@ -249,8 +327,8 @@
                                     <Button x:Name="OnlineStart" Style="{StaticResource StartAction}"
                                             ToolTip="Play with a server save" AutomationProperties.Name="Play online">
                                         <StackPanel Orientation="Horizontal">
-                                            <Path Data="M1,1 L11,7 1,13 Z" Margin="0,1,11,0" VerticalAlignment="Center"
-                                                  StrokeThickness="1.3" StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                            <Path Data="M0,0 L12,7 0,14 Z" Margin="0,1,11,0" VerticalAlignment="Center"
+                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                                             <AccessText x:Name="OnlineCaption" Text="Play _online"/>
                                         </StackPanel>
                                     </Button>
@@ -262,9 +340,9 @@
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
-                                <Grid Width="360" HorizontalAlignment="Left" Margin="0,4,0,0">
-                                    <Border Background="#42101016" CornerRadius="6" Margin="0,3"/>
-                                    <Button x:Name="ProfileOpen" Style="{StaticResource QuietButton}" HorizontalAlignment="Right" Width="180"
+                                <Grid Width="380" HorizontalAlignment="Left" Margin="0,4,0,0">
+                                    <Border Background="#68181029" CornerRadius="2" Margin="0,3"/>
+                                    <Button x:Name="ProfileOpen" Style="{StaticResource QuietButton}" HorizontalAlignment="Right" Width="184"
                                             MinHeight="40" Cursor="Hand" Padding="0" FontSize="12" FontWeight="Normal" Foreground="White" ToolTip="Edit coins, items and progress"
                                             AutomationProperties.Name="Edit offline coins, items and progress" ToolTipService.ShowOnDisabled="True">
                                         <StackPanel Orientation="Horizontal">
@@ -273,7 +351,7 @@
                                         </StackPanel>
                                     </Button>
                                     <Border Width="1" Height="16" Background="#505E7594"/>
-                                    <TextBlock x:Name="OnlineDescription" Text="Local server" FontSize="12" Foreground="#E3EAF2" Margin="10,0,190,0"
+                                    <TextBlock x:Name="OnlineDescription" Text="Local server" FontSize="12" Foreground="#F5EFFA" Margin="8,0,204,0"
                                                TextAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                                 </Grid>
@@ -332,7 +410,7 @@
                         </Grid>
                         <Border x:Name="PlayerBar" Padding="4,20" BorderBrush="{DynamicResource UiBorder}" BorderThickness="0,0,0,1">
                             <DockPanel>
-                                <Button x:Name="SocialOpen" DockPanel.Dock="Right" Style="{StaticResource UiPrimaryButton}" MinHeight="40" MinWidth="40"
+                                <Button x:Name="SocialOpen" DockPanel.Dock="Right" Style="{StaticResource UiPrimaryButton}" Template="{StaticResource ActionSurface}" MinHeight="40" MinWidth="40"
                                         Margin="10,0,0,0" Padding="12,4" ToolTip="{Binding Text,ElementName=SocialLabel}" AutomationProperties.Name="{Binding Text,ElementName=SocialLabel}">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock x:Name="SocialGlyph" Text="&#xE8BD;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" VerticalAlignment="Center" FontSize="16"/>

@@ -1,6 +1,6 @@
 """Shared local Photo Practice standings, offers and vote receipts."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from itertools import combinations
@@ -38,6 +38,12 @@ _SCHEMA = (
         winner INTEGER NOT NULL CHECK (winner IN (first, second)),
         PRIMARY KEY (voter, first, second), CHECK (first < second)
     )""",
+    # Keep the original four-column receipts readable by older game servers.
+    """CREATE TABLE IF NOT EXISTS contest_vote_time (
+        voter TEXT NOT NULL, first INTEGER NOT NULL, second INTEGER NOT NULL,
+        created INTEGER NOT NULL, PRIMARY KEY (voter, first, second)
+    )""",
+    "CREATE INDEX IF NOT EXISTS contest_by_player ON contest_vote(substr(voter,-32))",
 )
 
 
@@ -88,6 +94,15 @@ class LocalPhotoPractice:
         self._database = state_dir / "contest-practice.sqlite3"
         self._english = english
 
+    @contextmanager
+    def transaction(self, shares):
+        """One snapshot of eligible cards and ballots for both game and Club."""
+        with closing(sqlite3.connect(self._database, timeout=10)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            for query in _SCHEMA:
+                db.execute(query)
+            yield db, self._active_entries(db, shares)
+
     def reply(self, path: str, parameters, voter: str, shares, *, now: datetime | None = None) -> dict:
         season = _uint32(parameters, "season_id")
         if season != PRACTICE_SEASON_ID and (path, season) != (RANKING, PRACTICE_RANKING_ID):
@@ -99,11 +114,7 @@ class LocalPhotoPractice:
             return {"data": {}}
         instant = datetime.now(timezone.utc) if now is None else now
         stamp = int(instant.timestamp())
-        with closing(sqlite3.connect(self._database, timeout=10)) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            for query in _SCHEMA:
-                db.execute(query)
-            entries = self._active_entries(db, shares)
+        with self.transaction(shares) as (db, entries):
             if path == GET_CONTEST:
                 points, anchor = _energy(db, voter, stamp)
                 status = _contest_status(season, points=points, entrants=len(entries), timestamp=_time_text(stamp))
@@ -112,9 +123,12 @@ class LocalPhotoPractice:
             if path == RANKING:
                 return self._ranking(db, season, voter, entries)
             if path == PICK_UP:
-                return self._pickup(db, parameters, voter, entries, stamp)
+                excluded = _exclusions(parameters.get("excluded_ids"))
+                pair = self.offer(db, voter, entries, stamp, excluded=excluded)
+                return self._pair(entries, pair, _scores(db)) if pair else {"data": {}}
             if path == VOTE:
-                return self._vote(db, parameters, voter, entries, stamp)
+                self.vote(db, parameters, voter, entries, stamp)
+                return {"data": {}}
         raise ContestRequestError("unknown_contest_operation")
 
     @staticmethod
@@ -151,26 +165,41 @@ class LocalPhotoPractice:
             for label, record in zip(("first_contest_card", "second_contest_card"), pair, strict=True)
         }}
 
-    def _pickup(self, db, parameters, voter, entries, stamp):
-        excluded = _exclusions(parameters.get("excluded_ids"))
+    @staticmethod
+    def offer(db, voter, entries, stamp, *, excluded=(), skip=None):
+        """A Club skip rotates to the next eligible pair without recording a vote."""
         if _energy(db, voter, stamp)[0] == 0:
-            return {"data": {}}
+            return None
         eligible = {record for record, entry in entries.items() if entry.owner != voter and record not in excluded}
         voted = set(db.execute("SELECT first, second FROM contest_vote WHERE voter=?", (voter,)))
         current = db.execute("SELECT first, second FROM contest_offer WHERE voter=?", (voter,)).fetchone()
-        if current is not None and set(current) <= eligible and current not in voted:
-            return self._pair(entries, current, _scores(db))
-        pair = next((candidate for candidate in combinations(sorted(eligible), 2)
-                     if candidate not in voted and entries[candidate[0]].owner != entries[candidate[1]].owner), None)
+        valid = (current is not None and set(current) <= eligible and current not in voted
+                 and entries[current[0]].owner != entries[current[1]].owner)
+        if skip is not None and (skip != current or not valid):
+            raise ContestRequestError("no_local_contest_matchup")
+        if valid and not skip:
+            return current
+        # Walk once, wrapping around if the skipped matchup was last.
+        pair = None
+        for candidate in combinations(sorted(eligible), 2):
+            if candidate in voted or entries[candidate[0]].owner == entries[candidate[1]].owner or candidate == skip:
+                continue
+            if not skip or candidate > skip:
+                pair = candidate
+                break
+            if pair is None:
+                pair = candidate
         if pair is None:
+            if skip:
+                return current
             if current is not None:
                 db.execute("DELETE FROM contest_offer WHERE voter=?", (voter,))
-            return {"data": {}}
+            return None
         db.execute("INSERT OR REPLACE INTO contest_offer VALUES (?, ?, ?)", (voter, *pair))
-        return self._pair(entries, pair, _scores(db))
+        return pair
 
     @staticmethod
-    def _vote(db, parameters, voter, entries, stamp):
+    def vote(db, parameters, voter, entries, stamp):
         winner = _uint32(parameters, "win_record_id")
         loser = _uint32(parameters, "lose_record_id")
         first, second = sorted((winner, loser))
@@ -180,7 +209,7 @@ class LocalPhotoPractice:
                              (voter, first, second)).fetchone()
         if receipt is not None:
             if receipt == (winner,):
-                return {"data": {}}
+                return False
             raise ContestRequestError("contest_matchup_already_voted")
         offer = db.execute("SELECT first, second FROM contest_offer WHERE voter=?", (voter,)).fetchone()
         if offer != (first, second) or first not in entries or second not in entries:
@@ -192,9 +221,10 @@ class LocalPhotoPractice:
         if not points:
             raise ContestRequestError("no_contest_vote_energy")
         db.execute("INSERT INTO contest_vote VALUES (?, ?, ?, ?)", (voter, first, second, winner))
+        db.execute("INSERT INTO contest_vote_time VALUES (?, ?, ?, ?)", (voter, first, second, stamp))
         db.execute("INSERT OR REPLACE INTO contest_energy VALUES (?, ?, ?)", (voter, points - 1, anchor))
         db.execute("DELETE FROM contest_offer WHERE voter=?", (voter,))
-        return {"data": {}}
+        return True
 
     def _ranking(self, db, season, voter, entries):
         scores = _scores(db)

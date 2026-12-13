@@ -65,6 +65,12 @@
     "close": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>"
 };
   const paths = {
+    contests: "M4 5h16v16H4zm4-3v5m8-5v5M4 10h16m-8 2 1.1 2.2 2.4.4-1.8 1.7.5 2.4-2.2-1.1-2.2 1.1.5-2.4-1.8-1.7 2.4-.4z",
+    calendar: "M4 5h16v16H4zm4-3v5m8-5v5M4 10h16M8 14h2m4 0h2m-8 3h2",
+    undo: "M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2",
+    redo: "m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6v2",
+    info: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5m0-9v.4",
+    layers: "m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5",
     pin: "m14 3 7 7-3 1-4 4-1 5-9-9 5-1 4-4z M8 16l-6 6",
     options: "M5 12h.2M12 12h.2M19 12h.2",
     back: "M20 12H4m7-7-7 7 7 7",
@@ -487,6 +493,7 @@
       if (!me) add("feed", "Feed");
       add("people", "Players");
       add("groups", "Groups");
+      if (me) add("contests", "Contests");
       add("ranking", "Rankings");
       if (me) {
         group("Market");
@@ -609,7 +616,7 @@
         inventory,
         activity,
         people: () => people(false),
-        ranking, feed,
+        ranking, feed, contests,
         trade, market, sell, coins,
         groups,
         group,
@@ -734,36 +741,38 @@
     const mins = Math.floor(seconds / 60);
     return (mins >= 60 ? Math.floor(mins / 60) + " h " : "") + mins % 60 + " min played";
   }
-  function profileHero(p) {
-    const a = p.person, q = p.progress, own = p.mine && !offline;
+  function profileHero(p, editor = null) {
+    const a = {...p.person, avatarId:p.page.avatarId, avatarCrop:p.page.avatarCrop};
+    const q = p.progress, own = p.mine && !offline;
     const portrait = avatar(a, true);
-    if (p.page.avatarId) {
-      portrait.dataset.photo = JSON.stringify({ code: a.code, id: p.page.avatarId, thumbnail: true });
-      applyCrop(portrait, p.page.avatarCrop);
-    } else if (p.characters?.length) {
+    if (!p.page.avatarId && p.characters?.length) {
       const leader = p.cards?.find((c) => c.leader)?.characterId || p.characters[0].id;
       portrait.dataset.icon = "-1:" + leader;
-      if (p.mine && !$("account").querySelector("[data-photo]")) {
+      if (!editor && p.mine && !$("account").querySelector("[data-photo]")) {
         const small = $("account").querySelector(".avatar");
         if (small) { small.dataset.icon = portrait.dataset.icon; watch($("account")); }
         me.leaderIcon = portrait.dataset.icon;
       }
     }
-    const change = B("", () => choosePhoto(p, "avatar"), "edit-picture", "camera");
+    const choose = key => choosePhoto(p,key,editor?.onCrop);
+    const change = B("", () => choose("avatar"), "edit-picture", "camera");
     change.title = "Change profile picture";
     change.setAttribute("aria-label", change.title);
     const played = E("span","",playTime(q?.playSeconds || 0));
     if (p.mine && !offline) played.dataset.played = "";
-    const banner = D("banner",
+    const banner = D("banner profile-banner",
       D("portrait-wrap", portrait, own ? change : null),
       D("grow",
         row(h(a.name, 1), q ? E("span", "rank", "Lv. " + q.level) : null),
-        p.page.bio ? D("bio", p.page.bio) : null,
+        D("bio",p.page.bio),
         D("identity", D(a.online ? "dot live" : "dot"), offline ? "Offline save" : a.online ? "Online" : "Offline",
           q?.playSeconds != null ? row(icon("clock"), played) : null,
           !offline ? B("ID " + a.code, () => copyText(String(a.code)), "code", "link") : null)),
-      own ? B("Change cover", () => choosePhoto(p, "wallpaper"), "btn", "image")
+      own ? B("Change cover", () => choose("wallpaper"), "btn", "image")
           : friendship(a, () => go("profile", a.code)));
+    banner.dataset.theme = p.page.theme || "sakura";
+    if (editor || p.page.stickers?.length)
+      banner.prepend(board(p.page, a, editor?.select, editor?.checkpoint));
     if (p.page.wallpaperId) {
       const cover = D("profile-cover");
       cover.dataset.photo = JSON.stringify({ code: a.code, id: p.page.wallpaperId, thumbnail: false });
@@ -771,7 +780,7 @@
       banner.prepend(cover);
     }
     const hero = D("hero", banner);
-    if (q) hero.append(D("stats",
+    if (q && !editor) hero.append(D("stats",
       stat("Energy", q.energy, q.maxEnergy, "green"), stat("EXP", q.xp, q.nextXp, "blue"),
       stat("Stages", q.cleared, q.totalStages)));
     return hero;
@@ -803,16 +812,17 @@
     el.style.setProperty("--y", (crop.y ?? 500) / 10 + "%");
     el.style.setProperty("--zoom", (crop.zoom ?? 100) / 100);
   }
-  function choosePhoto(p, key) {
+  function choosePhoto(p, key, onCrop) {
     const grid = D("gallery");
-    for (const pic of p.photos) {
-      const b = B("", () => cropPhoto(p, key, pic.id), "photo");
+    for (const pic of p.photos || []) {
+      const b = B("", () => cropPhoto(p, key, pic.id, null, onCrop), "photo");
+      b.setAttribute("aria-label",pic.caption || "Game photo " + pic.id);
       b.append(photoBox(p.person, pic.id), E("b", "", pic.caption || "Game photo"));
       grid.append(b);
     }
-    if (!p.photos.length) grid.append(D("empty", "New photos from the online game appear here automatically."));
-    const actions = row(B("View gallery", () => go("gallery")));
-    if (p.page[key+"Id"]) actions.append(B("Restore default", () => saveCrop(p, key), "btn remove"));
+    if (!p.photos?.length) grid.append(D("empty", "New photos from the online game appear here automatically."));
+    const actions = row(onCrop ? null : B("View gallery", () => go("gallery")));
+    if (p.page[key+"Id"]) actions.append(B("Restore default", () => onCrop ? onCrop(key) : saveCrop(p, key), "btn remove"));
     show(key === "avatar" ? "Profile picture" : "Profile cover", grid, actions);
   }
   async function saveCrop(p, key, id, area) {
@@ -829,12 +839,14 @@
     await go("profile");
     toast("Profile saved.");
   }
-  async function cropPhoto(p, key, id, group = null) {
+  async function cropPhoto(p, key, id, group = null, onCrop = null) {
     const uri = await loadPhoto({ code: p.person.code, id, source: "game" });
     const portrait = key === "avatar" || key === "portrait";
     const initial = group ? group.crop : id === p.page[key+"Id"] && p.page[key+"Crop"];
     const area = { x: 500, y: 500, zoom: 100, ...initial };
     const frame = D("crop-frame " + (portrait ? group ? "square" : "round" : "wide"));
+    const banner = !group && !portrait && main.querySelector(".profile-banner");
+    if (banner?.clientHeight) frame.style.aspectRatio = banner.clientWidth / banner.clientHeight;
     image(frame, uri);
     const img = frame.firstElementChild;
     img.draggable = false;
@@ -870,27 +882,27 @@
     show(heading, frame, hint("Drag to reposition or use the controls below."), controls,
       D("row apart", row(group ? B("Back", group.back) : null,
         B("Reset", () => { Object.assign(area, { x:500,y:500,zoom:100 }); paint(); }, "btn link")),
-        B("Save crop", () => group ? group.save(area) : saveCrop(p, key, id, area), "btn primary")));
+        B(onCrop ? "Apply crop" : "Save crop", () => group ? group.save(area) :
+          onCrop ? onCrop(key,id,area) : saveCrop(p, key, id, area), "btn primary")));
   }
 
   function tabCount(p, k) {
     return k === "gallery" && !offline
       ? p[k].filter(a => !a.hasPhoto).length + (p.photos?.length || 0) : p[k].length;
   }
-  function tabs(p, first) {
+  function tabs(p, first, includeFeed = false) {
     if (p.photos && !p.gallery) p.gallery = [];
     const root = stack(),
       bar = D("chips"),
       body = stack();
-    const scopes = Object.keys(sections).filter((k) =>
-      k === "wall" ? p.page.stickers !== undefined : p[k] !== undefined,
-    );
+    const names = {feed:"Feed", ...sections};
+    const scopes = Object.keys(names).filter(k => k === "feed" ? includeFeed : k !== "wall" && p[k] !== undefined);
     const sectionMenu = pick(
       "Profile section",
       Object.fromEntries(
         scopes.map((k) => [
           k,
-          sections[k] +
+          names[k] +
             (Array.isArray(p[k])
               ? "  (" + money(tabCount(p, k)) + ")"
               : ""),
@@ -909,12 +921,7 @@
       body.dataset.scope = scope;
       followTab(bar);
       const data = p[scope];
-      if (scope === "wall") {
-        const area = board(p.page, p.person);
-        if (p.mine && !offline)
-          area.append(iconButton("Edit pinboard", "edit", () => edit(p), "board-edit"));
-        body.append(area);
-      }
+      if (scope === "feed") body.append(profileFeed(p));
       else if (scope === "gallery") body.append(photos(p));
       else if (scope === "friends")
         body.append(...(data.length ? data.map((a) => person(a)) : [D("empty", "No friends yet.")]));
@@ -941,11 +948,11 @@
       watch(body);
     }
     for (const k of scopes) {
-      const b = B(sections[k], () => select(k), "");
+      const b = B(names[k], () => select(k), "");
       b.dataset.tab = k;
       if (Array.isArray(p[k]))
         b.replaceChildren(
-          sections[k],
+          names[k],
           E("span", "tab-count", money(tabCount(p, k))),
         );
       bar.append(b);
@@ -963,8 +970,35 @@
         B("Edit profile", () => edit(p), "btn primary", "edit"),
         B("Privacy", () => go("privacy"), "btn", "privacy")] : [])),
       profileHero(p),
-      tabs(p, first || (!p.page.stickers?.length && !p.page.wallpaperId ? (!p.mine && (p.photos?.length || p.gallery?.length) ? "gallery" : "characters") : "wall")),
+      tabs(p, first || (offline ? "characters" : "feed"), !offline),
     ];
+  }
+  function profileFeed(p) {
+    const code = p.person.code, stream = D("stream"), status = D("profile-feed-status"), ticket = place;
+    const panel = D("profile-feed",stream,status);
+    let before;
+    async function more() {
+      status.replaceChildren(hint("Loading posts…"));
+      try {
+        const page = await api("feed", before ? {code,before} : {code});
+        if (place !== ticket) return;
+        // A launcher can connect to an older host that ignores the author filter.
+        const own = page.events.filter(e => e.author.code === code);
+        stream.append(...own.map(feedCard));
+        if (panel.isConnected) watch(stream);
+        before = page.events.at(-1)?.id;
+        status.replaceChildren();
+        if (page.more && before) status.append(B("Show more", more, "btn", "plus"));
+        else if (!stream.childElementCount) status.append(D("profile-blank", icon("camera"),
+          h(p.mine ? "Your first post" : "No shared posts yet",3),
+          hint(p.mine ? "Share a photo from Card Details in the game. Rare pulls appear here too." :
+            "Photos and rare pulls shared with you will appear here.")));
+      } catch (error) {
+        status.replaceChildren(hint(error.message), B("Retry",more,"btn","refresh"));
+      }
+    }
+    more();
+    return panel;
   }
   async function gallery() {
     const p = await api("profile");
@@ -972,7 +1006,6 @@
   }
   async function inventory() {
     const p = await api("profile");
-    delete p.page.stickers;
     delete p.photos;
     for (const k of ["progress", "groups", "friends", "gallery"]) delete p[k];
     return [
@@ -1319,48 +1352,39 @@
     select(images.length || !scenes.length || !offline ? "photos" : "scenes");
     return view;
   }
+  // Preserve the saved 1.62:1 board's height and free-space coordinates
+  // when moving a pin to a 3:1 canvas above the identity strip.
+  const pinWidth = size => size * 1.62 / 3;
   function layout(box, item) {
-    box.style.width = item.size + "%";
-    box.style.left = ((100 - item.size) * item.x) / 1000 + "%";
-    const ratio = item.kind === "photo" ? 1 : 1 / 1.18;
-    box.style.top = ((100 - Math.min(95, item.size * 1.62 * ratio)) * item.y) / 1000 + "%";
+    const width = pinWidth(item.size), height = 3 * width / (item.kind === "photo" ? 1 : 1.18);
+    box.style.width = width + "%";
+    box.style.left = ((100 - width) * item.x) / 1000 + "%";
+    box.style.top = ((100 - height) * item.y) / 1000 + "%";
     box.style.transform = "rotate(" + item.tilt + "deg)";
     box.style.setProperty("--paper", colors[item.color] || colors.lilac);
-    if (item.kind === "stamp") box.style.fontSize = item.size * .52 + "cqw";
+    if (item.kind === "stamp") box.style.fontSize = width * .52 + "cqw";
     if (item.kind === "note") {
       const length = Array.from(item.text).reduce((n,c) => n + (c.charCodeAt(0)>255 ? 1.65 : 1),0);
-      box.style.fontSize = item.size / Math.max(9, Math.sqrt(length * 1.95)) + "cqw";
-      box.style.padding = item.size * .09 + "cqw";
+      box.style.fontSize = width / Math.max(9, Math.sqrt(length * 1.95)) + "cqw";
+      box.style.padding = width * .09 + "cqw";
     }
   }
-  // Coordinates use the free space around each piece, not the entire canvas.
   function arrangeBoard(pieces) {
-    const count = pieces.length, cols = Math.min(count, Math.ceil(Math.sqrt(count * 1.62)));
+    const count = pieces.length, cols = Math.min(count, Math.ceil(Math.sqrt(count * 3)));
     if (!cols) return;
-    const rows = Math.ceil(count / cols), cell = Math.min(94 / cols, 57 / rows);
+    const rows = Math.ceil(count / cols), cell = Math.min(94 / cols, 31 / rows);
     pieces.forEach((s, i) => {
-      const size = Math.min(s.kind === "stamp" ? 18 : 42, Math.max(12, Math.floor(cell * .92)));
-      const height = size * 1.62 / (s.kind === "photo" ? 1 : 1.18);
+      const size = Math.min(s.kind === "stamp" ? 24 : 44, Math.max(12, Math.floor(cell * .92 * 3 / 1.62)));
+      const width = pinWidth(size), height = width * 3 / (s.kind === "photo" ? 1 : 1.18);
       const r = Math.floor(i / cols), c = i % cols;
       const centerX = 50 + (c - (Math.min(cols, count - r * cols) - 1) / 2) * cell;
-      const centerY = 50 + (r - (rows - 1) / 2) * cell * 1.62;
+      const centerY = 50 + (r - (rows - 1) / 2) * cell * 3;
       Object.assign(s, {size, tilt:0,
-        x:Math.round((centerX-size/2)*1000/(100-size)), y:Math.round((centerY-height/2)*1000/(100-height))});
+        x:Math.round((centerX-width/2)*1000/(100-width)), y:Math.round((centerY-height/2)*1000/(100-height))});
     });
   }
-  function board(page, p, select) {
-    const area = D("pinboard");
-    area.dataset.theme = page.theme;
-    if (page.wallpaperId) {
-      const bg = D("wallpaper");
-      bg.dataset.photo = JSON.stringify({ id: page.wallpaperId, code: p.code, thumbnail: false });
-      applyCrop(bg, page.wallpaperCrop);
-      area.append(bg);
-    }
-    if (!page.stickers.length && !page.wallpaperId)
-      area.append(
-        D("welcome", icon("pin"), h(select ? "Pin a favorite photo or write a note" : "No pins yet", 2)),
-      );
+  function board(page, p, select, checkpoint) {
+    const area = D(select ? "pinboard" : "pinboard published");
     page.stickers.forEach((s, i) => {
       const symbol = s.kind === "stamp" && s.text.startsWith("@") ? s.text.slice(1) : "";
       const n = s.kind === "photo" ? photoBox(p, s.id) :
@@ -1383,12 +1407,15 @@
           e.preventDefault();
           select(i, n);
           n.setPointerCapture(e.pointerId);
+          let moving = false;
           const x = e.clientX,
             y = e.clientY,
             startX = s.x,
             startY = s.y;
           n.onpointermove = (move) => {
             if (!n.hasPointerCapture(e.pointerId)) return;
+            if (!moving) checkpoint();
+            moving = true;
             s.x = Math.max(
               0,
               Math.min(
@@ -1417,6 +1444,7 @@
           ];
           if (!d) return;
           e.preventDefault();
+          if (!e.repeat) checkpoint();
           s.x = Math.max(0, Math.min(1000, s.x + d[0]));
           s.y = Math.max(0, Math.min(1000, s.y + d[1]));
           layout(n, s);
@@ -1452,187 +1480,209 @@
     return bar;
   }
   function edit(p, photoId) {
-    const page = structuredClone(p.page),
-      bio = E("textarea"),
-      stage = D("board-stage"),
-      tools = D("row board-tools"),
-      buttons = row();
-    bio.value = page.bio;
-    bio.maxLength = 200;
-    bio.placeholder = "Write a short public introduction…";
-    bio.setAttribute("aria-label", "Public introduction");
-    function repaint(index) {
-      const area = board(page, p.person, select);
-      stage.replaceChildren(area);
-      watch(stage);
-      tools.replaceChildren(hint("Select a pin to change its size, rotation or layer."));
-      if (index != null && page.stickers[index]) select(index, area.querySelectorAll(".piece")[index]);
+    const page = structuredClone(p.page), bio = E("textarea"), length = E("small");
+    const stage = D("board-stage"), tools = D("pin-inspector"), buttons = D("pin-toolbar");
+    const layers = D("pin-layers"), count = E("small"), undoStack = [], redoStack = [];
+    const undo = iconButton("Undo pinboard change","undo",() => restore(undoStack,redoStack));
+    const redo = iconButton("Redo pinboard change","redo",() => restore(redoStack,undoStack));
+    const arrange = B("Arrange", () => { checkpoint(); arrangeBoard(page.stickers); repaint(); }, "btn", "grid");
+    const palette = D("cover-palette");
+    let active;
+    function snapshot() {
+      const {stickers,theme,avatarId,avatarCrop,wallpaperId,wallpaperCrop} = page;
+      return structuredClone({stickers,theme,avatarId,avatarCrop,wallpaperId,wallpaperCrop});
     }
-    function select(i, el) {
+    function sync() {
+      undo.disabled = !undoStack.length;
+      redo.disabled = !redoStack.length;
+      arrange.disabled = !page.stickers.length;
+      count.textContent = page.stickers.length + " / 24";
+      for (const swatch of palette.children)
+        swatch.setAttribute("aria-pressed",swatch.dataset.theme === page.theme);
+    }
+    function checkpoint() {
+      const state = snapshot();
+      if (JSON.stringify(undoStack.at(-1)) === JSON.stringify(state)) return;
+      undoStack.push(state);
+      if (undoStack.length > 50) undoStack.shift();
+      redoStack.length = 0;
+      sync();
+    }
+    function restore(from,to) {
+      if (!from.length) return;
+      to.push(snapshot());
+      Object.assign(page,from.pop());
+      repaint();
+    }
+    function onCrop(key,id,area) {
+      checkpoint();
+      page[key+"Id"] = id;
+      page[key+"Crop"] = area;
+      dialog.close();
+      repaint(active);
+    }
+    function repaint(index) {
+      const hero = profileHero({...p,page}, {select, checkpoint, onCrop});
+      stage.replaceChildren(hero);
+      const pieces = hero.querySelectorAll(".piece");
+      if (!pieces.length) hero.querySelector(".pinboard").append(
+        B("Add your first pin", pickPin, "first-pin", "plus"));
+      active = undefined;
+      tools.replaceChildren();
+      layers.replaceChildren();
+      page.stickers.forEach((s,i) => {
+        const b = B("", () => pieces[i].focus({preventScroll:true}), "pin-layer");
+        const label = s.kind === "note" ? s.text : s.kind === "photo" ? "Photo" : "Sticker";
+        b.title = label;
+        b.setAttribute("aria-label","Select " + s.kind + " " + (i+1));
+        b.append(s.kind === "photo" ? photoBox(p.person,s.id) : s.kind === "note" ?
+          E("span","",s.text) : s.text.startsWith("@") ? icon(s.text.slice(1)) : s.text);
+        b.style.setProperty("--paper", colors[s.color]);
+        layers.append(b);
+      });
+      if (index != null && page.stickers[index]) select(index,pieces[index]);
+      sync();
+      watch(stage);
+      watch(layers);
+    }
+    function select(i,el) {
+      active = i;
       const s = page.stickers[i];
       stage.querySelector(".selected")?.classList.remove("selected");
       el.classList.add("selected");
-      const size = field("Size", "range"),
-        tilt = field("Rotation", "range");
-      size.min = 12;
-      size.max = 48;
-      size.value = s.size;
-      tilt.min = -15;
-      tilt.max = 15;
-      tilt.value = s.tilt;
-      size.oninput = () => {
-        s.size = Number(size.value);
-        layout(el, s);
-      };
-      tilt.oninput = () => {
-        s.tilt = Number(tilt.value);
-        layout(el, s);
-      };
-      tools.replaceChildren(E("label", "", "Size ", size), E("label", "", "Tilt ", tilt));
-      if (s.kind === "note") {
-        tools.append(
-          B(
-            "Color",
-            () => {
-              const keys = Object.keys(colors);
-              s.color = keys[(keys.indexOf(s.color) + 1) % keys.length];
-              layout(el, s);
-            },
-            "btn mini",
-          ),
-          B("Edit", () => note(s, i), "btn mini"),
-        );
+      [...layers.children].forEach((b,j) => b.setAttribute("aria-pressed",j===i));
+      function slider(key,name,min,max,unit) {
+        const input = field(name,"range"), output = E("output","",""+s[key]+unit);
+        Object.assign(input,{min,max,value:s[key]});
+        let moving = false;
+        input.oninput = () => {
+          if (!moving) checkpoint();
+          moving = true;
+          s[key] = Number(input.value);
+          output.value = s[key]+unit;
+          layout(el,s);
+        };
+        input.onchange = () => { moving = false; };
+        return E("label","pin-slider",name,output,input);
       }
-      tools.append(
-        B(
-          "Bring to front",
-          () => {
-            page.stickers.splice(i, 1);
-            page.stickers.push(s);
-            repaint(page.stickers.length - 1);
-          },
-          "btn mini",
-        ),
-        B(
-          "Remove",
-          () => {
-            page.stickers.splice(i, 1);
-            repaint();
-          },
-          "btn mini remove",
-        ),
-      );
+      const actions = row();
+      if (s.kind === "note") {
+        actions.append(B("Edit", () => note(s,i),"btn mini","edit"),
+          B("Color", () => {
+            checkpoint();
+            const keys = Object.keys(colors);
+            s.color = keys[(keys.indexOf(s.color)+1)%keys.length];
+            layout(el,s);
+            layers.children[i].style.setProperty("--paper",colors[s.color]);
+          },"btn mini"));
+      }
+      const front = iconButton("Bring to front","layers",() => {
+        checkpoint();
+        page.stickers.splice(i,1);
+        page.stickers.push(s);
+        repaint(page.stickers.length-1);
+      });
+      front.disabled = i === page.stickers.length-1;
+      actions.append(front,iconButton("Remove pin","trash",() => {
+        checkpoint();
+        page.stickers.splice(i,1);
+        repaint();
+      },"icon-button remove"));
+      tools.replaceChildren(slider("size","Size",12,48,"%"),slider("tilt","Rotation",-15,15,"°"),actions);
     }
     function add(item) {
       if (page.stickers.length >= 24) throw Error("Your pinboard already has 24 pins.");
+      checkpoint();
       const n = page.stickers.length;
-      page.stickers.push({
-        x: [75, 500, 925][n % 3],
-        y: [100, 900, 500][Math.floor(n / 3) % 3],
-        size: item.kind === "stamp" ? 15 : 26,
-        tilt: 0,
-        color: "lilac",
-        ...item,
-      });
+      page.stickers.push({x:[500,130,870,320,680][n%5],y:[460,160,770][n%3],
+        size:item.kind === "stamp" ? 22 : 36,tilt:0,color:"cream",...item});
       dialog.close();
       repaint(n);
     }
-    function note(s, i) {
+    function note(s,i) {
       const text = E("textarea");
       text.maxLength = 160;
       text.value = s?.text || "";
       text.placeholder = "Type a message";
-      show(
-        "Pinboard note",
-        text,
-        B(
-          "Pin note",
-          () => {
-            if (!text.value.trim()) throw Error("Write a message first.");
-            if (s) {
-              s.text = text.value.trim();
-              dialog.close();
-              repaint(i);
-            } else add({ kind: "note", text: text.value.trim() });
-          },
-          "btn primary",
-        ),
-      );
+      text.setAttribute("aria-label","Note text");
+      show("Pinboard note",text,B("Pin note",() => {
+        if (!text.value.trim()) throw Error("Write a message first.");
+        if (!s) return add({kind:"note",text:text.value.trim()});
+        checkpoint();
+        s.text = text.value.trim();
+        dialog.close();
+        repaint(i);
+      },"btn primary","pin"));
+      text.focus();
     }
-    buttons.append(
-      B("Add note", () => note(), "btn", "note"),
-      B("Arrange", () => { arrangeBoard(page.stickers); repaint(); }, "btn", "grid"),
-      B("Sticker", () =>
-        show(
-          "Stickers",
-          D("stamp-picker",
-            ...["star","spark","camera","gems","image","gift","gacha","pin","shirt","chat"].map(name =>
-              iconButton(name, name, () => add({kind:"stamp",text:"@"+name}))),
-            ...["♥", "★", "🎀", "🌸", "🎵", "💎", "👑", "💌", "⭐", "🐾", "🍓", "🌙", "✨", "🎮"].map((t) =>
-              B(t, () => add({ kind: "stamp", text: t }),"icon-button"),
-            ),
-          ),
-        ),
-      ),
-      B("Pin photo", () => {
-        if (!p.photos.length) throw Error("Take a photo in the online game first.");
-        const grid = D("gallery");
-        for (const a of p.photos) {
-          const b = B("", () => add({ kind: "photo", id: a.id }), "photo");
-          b.append(photoBox(p.person, a.id));
-          grid.append(b);
-        }
-        show("Choose a photo", grid);
-      }, "btn primary", "pin"),
-    );
-    const save = B(
-      "Save page",
-      async () => {
-        page.bio = bio.value;
-        save.disabled = true;
-        try {
-          await api("edit", page);
-          draft = false;
-          await go("profile", null, "wall");
-          toast("Page saved.");
-        } finally {
-          save.disabled = false;
-        }
-      },
-      "btn primary",
-    );
+    function pickPin() {
+      if (!p.photos?.length) return show("Add a pin",hint("Share a photo from Card Details to add it here."),
+        row(B("Add note",()=>note(),"btn","note"),B("Sticker",stickers,"btn","spark")));
+      const grid = D("gallery");
+      for (const a of p.photos) {
+        const b = B("",() => add({kind:"photo",id:a.id}),"photo");
+        b.setAttribute("aria-label",a.caption || "Game photo " + a.id);
+        b.append(photoBox(p.person,a.id));
+        grid.append(b);
+      }
+      show("Choose a photo",grid);
+    }
+    function stickers() {
+      show("Stickers",D("stamp-picker",
+        ...["star","spark","camera","gems","image","gift","gacha","pin","shirt","chat"].map(name =>
+          iconButton(name,name,()=>add({kind:"stamp",text:"@"+name}))),
+        ...["♥","★","🎀","🌸","🎵","💎","👑","💌","⭐","🐾","🍓","🌙","✨","🎮"].map(t =>
+          B(t,()=>add({kind:"stamp",text:t}),"icon-button"))));
+    }
+    buttons.append(B("Pin photo",pickPin,"btn","pin"),B("Add note",()=>note(),"btn","note"),
+      B("Sticker",stickers,"btn","spark"),arrange,D("pin-history",undo,redo));
+    const save = B("Save page",async () => {
+      save.disabled = true;
+      try {
+        await api("edit",page);
+        draft = false;
+        await welcome();
+        await go("profile");
+        toast("Profile saved.");
+      } finally { save.disabled = false; }
+    },"btn primary","check");
+    for (const theme of themes) {
+      const b = B(theme[0].toUpperCase()+theme.slice(1),() => {
+        if (page.theme === theme) return;
+        checkpoint();
+        page.theme = theme;
+        stage.querySelector(".banner").dataset.theme = theme;
+        sync();
+      },"cover-choice");
+      b.dataset.theme = theme;
+      b.prepend(E("span","cover-sample",icon("check")));
+      palette.append(b);
+    }
+    bio.value = page.bio;
+    bio.maxLength = 200;
+    bio.placeholder = "Write a short public introduction…";
+    bio.setAttribute("aria-label","Public introduction");
+    bio.oninput = () => {
+      page.bio = bio.value;
+      length.textContent = bio.value.length + " / 200";
+      stage.querySelector(".bio").textContent = bio.value;
+    };
     draft = true;
+    const visibility = D("pin-access",icon("privacy"),
+      E("span","","Pinboard · " + access[page.privacy.wall]), E("span","","Photos · " + access[page.privacy.gallery]));
     main.replaceChildren(
-      title(
-        "Edit profile",
-        B("Cancel", () => {
-          draft = false;
-          go("profile");
-        }),
-        save,
-      ),
-      D(
-        "panel bio-editor",
-        E("label", "", "Public introduction",bio),
-        D("stack", "Pinboard theme",palette(page.theme, (v) => {
-          page.theme = v;
-          stage.firstChild.dataset.theme = v;
-        })),
-      ),
-      D("row apart", buttons, hint("Drag to arrange · Arrow keys for small moves")),
-      tools,
-      stage,
-      hint(
-        "Pinboard · " +
-          access[page.privacy.wall] +
-          "   /   Photos · " +
-          access[page.privacy.gallery] +
-          ". Pinned photos respect both settings.",
-      ),
-    );
+      title("Edit profile",B("Cancel",() => { draft=false; return go("profile"); }),save),
+      D("cover-editor",
+        D("cover-workspace",buttons,stage,
+          D("pin-shelf",D("pin-caption",icon("layers"),"Pins",count),layers,
+            hint("Drag pins or move with the arrow keys.")),tools),
+        E("aside","cover-details",
+          D("row apart",h("Introduction",3),length),bio,
+          h("Cover theme",3),palette,visibility)));
     repaint();
-    if (photoId) add({ kind: "photo", id: photoId });
-    window.scrollTo(0, 0);
+    bio.oninput();
+    if (photoId) add({kind:"photo",id:photoId});
+    window.scrollTo(0,0);
   }
   const access = { private: "Only me", friends: "Friends", public: "Everyone" };
   async function privacy() {
@@ -1667,7 +1717,7 @@
               {
                 progress: "Rank, EXP, energy, play time and ranking visibility",
                 equipment: "Wardrobe and rare rewards in the feed",
-                wall: "Notes, stickers and pinned photos",
+                wall: "Cover, notes, stickers and pinned photos",
                 gallery: "Photos in your profile, feed and rankings, including your portrait",
                 groups: "Memberships shown on your profile",
                 inventory: "Item names and quantities",
@@ -2521,6 +2571,236 @@
       D("panel stack member-list",D("row apart",h("Members"),tag(money(g.count))),
         ...g.members.map(a=>D("author-line",avatar(a),profileLink(a),D(a.online ? "dot live" : "dot")))))];
   }
+  // Contest screens
+  // Both screens use the same pending matchup and one account's vote energy.
+  async function contests(tab = "vote", start = 0) {
+    const ticket = place, root = E("section", "ct-page");
+    let state, busy = false;
+    const jump = (next, offset = 0) => go("contests", next, offset);
+    const refresh = () => jump(tab, start);
+    const caption = a => [a.character, a.outfitName || a.name].filter(Boolean).join(" · ");
+    const tabs = [["vote","Vote","star"],["entry","Entry","camera"],["ranking","Ranking","ranking"],["history","History","activity"]];
+    const number = n => "#" + n;
+    const kicker = text => E("span","ct-kicker",text);
+    const empty = (heading, text, ...tail) => D("ct-empty",icon("camera"),h(heading,3),D("",text),...tail);
+    const countdown = seconds => {
+      const t = Math.max(0, Math.floor(seconds)), min = Math.floor(t/60);
+      const two = n => String(n).padStart(2,"0");
+      if (t >= 86400) return Math.floor(t/86400)+"d "+Math.floor(t/3600)%24+"h";
+      if (t >= 3600) return Math.floor(t/3600)+"h "+two(min%60)+"m";
+      return two(min)+":"+two(t%60);
+    };
+    async function change(op, payload, message) {
+      if (busy || ticket !== place) return;
+      busy = true;
+      root.setAttribute("aria-busy","true");
+      try {
+        const updated = await api(op, { season: state.season, ...payload });
+        if (ticket !== place) return;
+        dialog.close();
+        paint(updated);
+        toast(updated.onlyPair ? "There are no other matchups yet." :
+          updated.accepted === false ? "Your vote was already recorded." : message);
+      } finally {
+        busy = false;
+        root.removeAttribute("aria-busy");
+      }
+    }
+    function details() {
+      show("Contest details", D("ct-detail", h(state.title,3),
+        state.description ? D("wrap",state.description) : null,
+        state.end ? hint("Ends "+when(state.end)+" in your local time.") : null,
+        h("Voting",3), D("", "Choose one card from each pair. A vote costs one energy. Skipping is free. You won't face your own cards or see a pair you've already voted on."),
+        D("", "You recover one energy every "+Math.round(state.recovery/60)+" minutes, up to "+state.maxEnergy+". The game and Player Club share this balance."),
+        h("Entries & ranking",3), D("", "Enter up to five different cards. Each win counts toward that entry's rank. The board shows the top ten and your other ranked entries."),
+        D("", "A contest entry shares its scene anonymously. The Club shows the matching game photo only to viewers allowed to see both your cards and photos. Otherwise they see an outfit preview.")));
+    }
+    function artwork(a, own = false) {
+      const params = own ? { source:"card", id:a.id } : { contest:state.season, id:a.id };
+      const box = D("ct-image");
+      if (a.hasPhoto) box.dataset.photo = JSON.stringify({ ...params, thumbnail:true });
+      else box.append(art(1,a.outfit,"ct-outfit"));
+      return box;
+    }
+    function inspectEntry(a, own = false) {
+      const box = artwork(a, own);
+      const list = D("ct-scene");
+      for (const [key, kind, name] of [["outfit",1,"Outfit"],["pose",3,"Pose"],["background",5,"Backdrop"],["accessory",6,"Accessory"]])
+        if (a[key]) list.append(D("ct-line",art(kind,a[key],"sm"),D("",hint(name),D("",a[key+"Name"]))));
+      const view = a.hasPhoto ? B("View full photo", async () => {
+        const params = own ? { source:"card", id:a.id } : { contest:state.season, id:a.id };
+        const src = await loadPhoto(params);
+        if (dialog.open && box.isConnected) fullPhoto(src, caption(a));
+      }, "btn", "expand") : hint("Outfit preview. No matching photo is visible to you.");
+      show(own ? "Your card" : "Entry "+number(a.number), D("ct-detail",
+        D("ct-detail-image",box), h(a.character || a.name,3), list, view));
+    }
+    function picture(a, own = false) {
+      const b = B("", () => inspectEntry(a,own), "ct-picture");
+      b.setAttribute("aria-label", "View "+(own ? caption(a) : "entry "+number(a.number)));
+      b.append(artwork(a,own),D("ct-expand",icon("expand")));
+      if (!a.hasPhoto) b.append(E("span","ct-preview","Outfit preview"));
+      return b;
+    }
+    function match() {
+      const [a,b] = state.pair;
+      if (!a) {
+        const voted = !!state.energy && state.count - state.entered >= 2;
+        return empty(!state.energy ? "Out of vote energy" : voted ? "No new matchups" : "Waiting for entries",
+          !state.energy ? "Come back when your next vote is ready." :
+          "A matchup needs two other players with cards you haven't compared yet.",
+          B("Check again",refresh,"btn","refresh"));
+      }
+      const side = (card, other, letter) => {
+        const vote = B("Vote for "+letter, () => change("contestVote",{winner:card.id,loser:other.id},"Vote recorded."),
+          "btn primary ct-vote","star");
+        const meta = D("ct-name",E("b","",card.character),hint(card.outfitName || card.name));
+        return D("ct-side", D("ct-id",E("b","",letter),"Entry "+number(card.number)),
+          picture(card),meta,vote);
+      };
+      return D("ct-match",side(a,b,"A"),
+        D("ct-vs",E("b","","VS"), B("Skip",()=>change("contestSkip",{first:a.id,second:b.id},"Matchup skipped."),"btn","refresh"),
+          hint("Free")),side(b,a,"B"));
+    }
+    function selectSlot(frame, previous) {
+      const search = field("Find a card","search",60), list = D("ct-choices");
+      search.placeholder = "Search character, outfit or pose";
+      const available = state.choices.filter(a => !a.frame);
+      function filter() {
+        const term = search.value.toLowerCase().trim();
+        list.replaceChildren();
+        for (const a of available.filter(a => [caption(a),a.poseName,a.backgroundName].join(" ").toLowerCase().includes(term))) {
+          const btn = B("", () => {
+            const publish = B(previous ? "Replace entry" : "Enter card",
+              () => change("contestEntry",{frame,previous,card:a.id},"Entry saved."),"btn primary","check");
+            show("Enter slot "+frame, D("ct-detail", D("ct-detail-image",artwork(a,true)),
+              h(caption(a),3),scene(a),
+              D("", "This shares your card scene anonymously in the game and Club. Only players who can see your cards and photos may see the matching game photo."),
+              !a.hasPhoto ? hint("No linked photo. The Club will show an outfit preview.") : null,
+              previous ? hint("Replacing this entry removes it from the standings. Its wins won't carry over.") : null,
+              row(B("Back",()=>selectSlot(frame,previous)),publish)));
+          }, "ct-choice");
+          btn.append(artwork(a,true),D("",E("b","",caption(a)),hint([a.poseName,"Lv. "+a.level,a.hasPhoto?"Photo":"Outfit preview"].filter(Boolean).join(" · "))),icon("plus"));
+          list.append(btn);
+        }
+        if (!list.childElementCount) list.append(hint(available.length ? "No matching cards." : "All your cards are entered. Create another card in the game or withdraw an entry first."));
+        watch(list);
+      }
+      search.oninput=filter;
+      show("Choose a card for slot "+frame,D("ct-detail",search,list));
+      filter();
+    }
+    function entry() {
+      const grid = D("ct-slots");
+      for (let frame=1; frame<=5; frame++) {
+        const previous = state.slots[frame] || 0, submitted = state.submitted[frame];
+        const slot = D("ct-slot",kicker("Slot "+frame));
+        if (submitted) slot.append(picture(submitted), E("b","",submitted.character),
+          hint(money(submitted.wins)+(submitted.wins===1?" win":" wins")+" · "+
+            money(submitted.matches)+(submitted.matches===1?" match":" matches")));
+        else if (previous) slot.append(D("ct-vacancy",hint("This card is no longer available.")));
+        else {
+          const add = B("",()=>selectSlot(frame,previous),"ct-vacancy");
+          add.disabled = !state.choices.some(card => !card.frame);
+          add.setAttribute("aria-label","Enter card in slot "+frame);
+          add.append(icon("plus"),E("b","","Enter card"));
+          slot.append(add);
+        }
+        if (previous) slot.append(D("ct-slot-actions",
+          B("Replace",()=>selectSlot(frame,previous),"btn mini"),
+          B("Withdraw",()=>confirm("Withdraw entry?","Slot "+frame+" will leave the contest and its standings. You keep the card.",
+            "Withdraw",()=>change("contestEntry",{frame,previous,card:0},"Entry withdrawn."),"remove"),"btn mini remove")));
+        grid.append(slot);
+      }
+      return D("ct-body",D("ct-subhead",h("Your entries"),hint(state.entered+" / 5 slots")),
+        hint("Choose an owned card for each slot. Entered scenes are shared anonymously."),
+        !state.choices.some(card => !card.frame) && state.entered < 5 ?
+          D("ct-note",state.choices.length ? "Create another card in the game to fill an empty slot." :
+            "Create a card in the game to enter this round.") : null,
+        grid);
+    }
+    function rankingBoard() {
+      const board = D("ct-results",D("ct-rank ct-columns",kicker("Rank"),kicker("Entry"),kicker("Wins"),kicker("Matches")));
+      for (const a of state.ranking) {
+        const b = B("",()=>inspectEntry(a),"ct-rank");
+        b.classList.toggle("ct-mine",a.mine);
+        b.append(E("b","ct-rank-no",number(a.rank)), D("ct-ranked",artwork(a),
+          D("", E("b","",a.character),hint("Entry "+number(a.number)+(a.mine?" · Yours":"")))),
+          E("b","",money(a.wins)),E("span","",money(a.matches)));
+        board.append(b);
+      }
+      return D("ct-body",h("Standings"),hint("Top ten by wins, plus your other ranked entries."),
+        state.ranking.length ? board : empty("No results yet","Entries appear after their first matchup."));
+    }
+    function historyList() {
+      const body = D("ct-body",h("Your vote history"),hint("Private to you. Includes votes from the game and Player Club."));
+      if (!state.history?.length) {
+        body.append(empty("No votes on this page","Your choices are recorded after you vote."));
+        if (start) body.append(B("First page",()=>jump("history")));
+        return body;
+      }
+      const rows = D("ct-results");
+      for (const vote of state.history) {
+        const label = vote.season === state.season ? "Current round" : vote.season === 9900 ? "Photo practice" : "Past round";
+        rows.append(D("ct-vote-log", icon("star"),D("",E("b","","Entry "+number(vote.winner)),
+          hint("over entry "+number(vote.other))), D("",label,hint(vote.time?when(vote.time):"Earlier vote"))));
+      }
+      const prev = B("Previous",()=>jump(tab,Math.max(0,start-state.size)));
+      const next = B("Next",()=>jump(tab,start+state.size));
+      prev.disabled = !start;
+      next.disabled = start+state.history.length >= state.total;
+      body.append(rows,D("ct-subhead",hint((start+1)+"–"+(start+state.history.length)+" of "+money(state.total)),row(prev,next)));
+      return body;
+    }
+    function paint(data) {
+      state = data;
+      clearInterval(refreshTimer);
+      const clock = performance.now(), remaining = E("time"), refill = E("time");
+      function tick() {
+        const now = data.now + Math.floor((performance.now()-clock)/1000);
+        const deadline = state.end || state.upcoming;
+        if (deadline) remaining.textContent = (state.end ? "Ends in " : "Starts in ")+countdown(deadline-now);
+        if (state.nextEnergy) refill.textContent = "Next in "+countdown(state.nextEnergy-now);
+        if (!busy && !dialog.open && ticket===place &&
+            ((deadline && deadline<=now) || (state.nextEnergy && state.nextEnergy<=now))) refresh();
+      }
+      tick();
+      if (state.end || state.upcoming || state.nextEnergy) refreshTimer = setInterval(tick,1000);
+      const nav = D("ct-tabs");
+      for (const [id,label,glyph] of tabs) {
+        const button = B(label,()=>jump(id),"ct-tab",glyph);
+        button.setAttribute("aria-pressed", String(tab===id));
+        if (!state.active && !["vote","history"].includes(id)) button.disabled=true;
+        nav.append(button);
+      }
+      const mast = D("ct-mast", D("",kicker(state.end ? "Live round" : "Photo contest"),h(state.title)),
+        state.end ? D("ct-end",icon("clock"),remaining) : null,
+        state.active ? B("Details",details,"btn mini") : null);
+      root.replaceChildren(mast,nav);
+      if (!state.active) {
+        if (tab==="history") root.append(historyList());
+        else root.append(empty(state.locked ? "Finish the game tutorial" : state.upcoming ? state.upcomingTitle : "No active round",
+          state.locked ? "Complete the tutorial in the game to enter contests and vote." :
+            state.upcoming ? when(state.upcoming) : "Check back when the next photo contest opens.",
+          state.upcoming && !state.locked ? remaining : null));
+      } else if (tab==="vote") {
+        const meter = D("ct-meter");
+        for (let i=0;i<state.maxEnergy;i++) meter.append(E("span",i<state.energy?"filled":""));
+        const rail = D("ct-rail", D("ct-energy",D("ct-subhead",E("b","","Vote energy"),E("strong","",state.energy+" / "+state.maxEnergy)),
+          meter,D("ct-recovery",icon("clock"), state.nextEnergy ? refill : "Fully charged")),
+          D("ct-stats",D("",kicker("Entries"),E("b","",money(state.count))),D("",kicker("Your wins"),E("b","",money(state.wins)))),
+          D("ct-tip",kicker("Your cards"),h(state.entered+" of 5 entered",3),
+            hint("A vote costs one energy. Each card earns a win when a player picks it."),
+            B(state.entered?"Manage entries":"Enter a card",()=>jump("entry"),"btn","camera")));
+        root.append(D("ct-play",D("ct-arena",state.pair.length ? h("Pick your favorite",3):null,match()),rail));
+      } else root.append(tab==="entry"?entry():tab==="ranking"?rankingBoard():historyList());
+      watch(root);
+    }
+    const data = await api("contests",{tab,start});
+    if (ticket === place) paint(data);
+    return [title("Contests",B("Refresh",refresh,"btn","refresh")),root];
+  }
+
   // Private ledger shared by the game log and the shop. The API accepts only a cursor.
   async function logTimeline(host, purchases = false) {
     if (offline) {
@@ -2540,12 +2820,19 @@
       from = field("From date","date"), to = field("To date","date"),
       clear = B("Reset", reset, "btn link mini"),
       output = D("log-entries"), summary = E("small","log-count"), footer = D("log-footer"),
-      controls = D("log-controls", D("searchfield",icon("search"),search), type,
-        E("label","","From",from), E("label","","To",to), clear);
+      dates = D("log-dates", E("label","","From",from), E("label","","To",to)),
+      datesButton = B("Dates",() => {
+        dates.hidden = !dates.hidden;
+        datesButton.setAttribute("aria-expanded",String(!dates.hidden));
+        if (!dates.hidden) from.focus();
+      },"btn","calendar");
+    dates.hidden = true;
+    datesButton.setAttribute("aria-expanded","false");
     summary.setAttribute("role","status");
     const panel = E("section","log-timeline",
-      D("log-head",h(purchases ? "Purchase history" : "Activity"),summary),
-      controls,output,footer);
+      purchases ? h("Purchase history") : null,
+      D("journal-filters",D("searchfield",icon("search"),search),type,datesButton,clear,summary),
+      dates,output,footer);
     host.replaceChildren(panel);
 
     const loaded = [];
@@ -2568,7 +2855,7 @@
       const total = structured ? D("log-total",
         E("strong","",icon("coins"), money(a.cost) + " coins"),
         Number.isFinite(a.balance) ? hint("Balance after · " + money(a.balance)) : null) : null;
-      const row = E("li","log-entry",marker,body,total,time);
+      const row = E("li","log-entry",time,marker,E("span","log-kind",categories[kind]),body,total);
       row.dataset.category = kind;
       return row;
     }
@@ -2608,7 +2895,10 @@
       const request = ++generation, active = () => request === generation && place === ticket && panel.parentNode === host;
       const text = search.value.toLowerCase().trim(), category = type.value;
       const filtered = !!(text || category !== "all" || from.value || to.value);
-      clear.disabled = !filtered;
+      clear.hidden = !filtered;
+      datesButton.classList.toggle("on",!!(from.value || to.value));
+      datesButton.lastChild.textContent = from.value || to.value ?
+        (from.value || "…") + " – " + (to.value || "…") : "Dates";
       from.max = to.value;
       to.min = from.value;
       footer.replaceChildren();
@@ -2664,7 +2954,13 @@
         if (lastDay !== date) {
           lastDay = date;
           group = E("ul","log-day");
-          output.append(E("h3","log-date",date),group);
+          const label = E("h3","log-date",
+            E("b","",String(stamp.getDate()).padStart(2,"0")),
+            E("span","",stamp.toLocaleDateString("en-GB",{month:"short",year:"numeric"})),
+            E("small","",stamp.toLocaleDateString("en-GB",{weekday:"long"})));
+          const block = E("section","journal-day",label,group);
+          block.setAttribute("aria-label",date);
+          output.append(block);
         }
         group.append(entry(a,stamp));
       }
@@ -2689,8 +2985,10 @@
     const [p] = await Promise.all([api("profile"), offline ? null : logTimeline(timeline)]);
     const kinds = {teams:"Recent teams", gifts:"Gifts", missions:"Missions", history:"Quest history"};
     const keys = Object.keys(kinds).filter(k => Array.isArray(p[k]));
-    const header = title("Game log",offline ? hint("Offline save") :
-      B("Refresh",() => go("activity"),"btn","refresh"));
+    const q = p.progress, byline = row(avatar(p.person),p.person.name,
+      q?.playSeconds != null ? E("span","",playTime(q.playSeconds)) : null);
+    const header = D("journal-cover",D("grow",h("Game log",1),byline),
+      offline ? E("span","","Offline save") : B("Refresh",() => go("activity"),"btn","refresh"));
     if (offline && !keys.length) return [header,D("empty","No activity recorded in this save.")];
 
     const cardById = new Map((p.cards || []).map(card => [card.id,card]));
@@ -2720,25 +3018,21 @@
       }
       return D("log-record",D("grow",h(label,3),a.area ? hint(a.area) : null,team));
     }
-    function section(key,preview) {
+    function section(key) {
       const data = p[key], list = D("log-records");
-      const view = B(kinds[key],() => {
-        select(key);
-        bar.querySelector(".on").focus({preventScroll:true});
-        bar.scrollIntoView({block:"start"});
-      },"log-open","arrow");
-      const heading = D("log-head", h(preview ? view : kinds[key]), E("span","tab-count",money(data.length)));
-      const block = E("section","log-section",heading,list);
-      if (!data.length) list.append(hint("No entries yet."));
+      const block = E("section","log-section",h(kinds[key]),list);
+      const empty = {teams:"Complete a quest to see the team you used.", gifts:"No gifts yet.",
+        missions:"No missions recorded.", history:"No quests recorded."};
+      if (!data.length) list.append(hint(empty[key]));
       let limit = 0;
       function append() {
-        const end = Math.min(data.length,limit+(preview ? (key === "teams" || key === "missions" ? 1 : 2) : 36));
+        const end = Math.min(data.length,limit+36);
         for (;limit<end;limit++) list.append(record(key,data[limit]));
         if (limit === data.length) more.remove();
         if (list.isConnected) watch(list);
       }
       const more = B("Show more",append,"btn link mini log-more","plus");
-      if (!preview) block.append(more);
+      block.append(more);
       append();
       return block;
     }
@@ -2749,16 +3043,16 @@
         b.setAttribute("aria-pressed",String(selected));
       }
       if (key === "all") {
-        const overview = D("log-overview",...keys.map(k => section(k,!offline)));
-        results.replaceChildren(offline ? overview : keys.length ? D("log-split",timeline,overview) : timeline);
-      } else results.replaceChildren(section(key,false));
+        results.replaceChildren(offline ? D("log-overview",...keys.map(section)) : timeline);
+      } else results.replaceChildren(section(key));
       if (results.isConnected) {
         followTab(bar);
         watch(results);
       }
     }
     for (const key of ["all",...keys]) {
-      const b = B(key === "all" ? "All" : kinds[key],() => select(key),"");
+      const glyph = {all:"activity",teams:"groups",gifts:"gift",missions:"star",history:"ranking"}[key];
+      const b = B(key === "all" ? "All" : kinds[key],() => select(key),"",glyph);
       b.dataset.tab = key;
       if (key !== "all") b.append(E("span","tab-count",money(p[key].length)));
       bar.append(b);
@@ -2766,10 +3060,68 @@
     select("all");
     return [header,keys.length ? bar : null,results];
   }
+  // Cut stones are drawn at their display size so WebView and the public Club
+  // can show any pack in the server's catalogue without a sprite per price.
+  function gemCluster(tier) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.setAttribute("class","gem-cluster");
+    svg.setAttribute("viewBox","0 0 170 100");
+    svg.setAttribute("aria-hidden","true");
+    const shape = (parent,tag,attrs) => {
+      const n = document.createElementNS(svg.namespaceURI,tag);
+      for (const [k,v] of Object.entries(attrs)) n.setAttribute(k,v);
+      parent.append(n);
+      return n;
+    };
+    const stone = (x,y,scale,rotate) => {
+      const group = shape(svg,"g",{transform:"translate("+x+" "+y+") rotate("+rotate+") scale("+scale+")"});
+      const facet = (d,fill) => shape(group,"path",{d,fill});
+      shape(group,"path",{d:"M-42 -9 -24 -30H24L42 -9 0 33Z",fill:"#7295f8",stroke:"#fff","stroke-width":4});
+      facet("M-42 -9 -24 -30H24L42 -9Z","#d6fcff");
+      facet("M-42 -9 -24 -30 -17 -9Z","#71ddf1");
+      facet("M-24 -30H0L-17 -9Z","#b6fff9");
+      facet("M24 -30 42 -9H17Z","#a393fc");
+      facet("M0 -30 24 -30 17 -9Z","#89c9ff");
+      facet("M-17 -9 0 -30 17 -9Z","#fff");
+      facet("M-42 -9H-17L0 33Z","#6370e6");
+      facet("M-17 -9H17L0 33Z","#74e1f7");
+      facet("M-17 -9 6 9 0 33Z","#80a0ff");
+      facet("M17 -9H42L0 33Z","#995cd4");
+      facet("M0 33 17 -9 23 0Z","#e2a8ff");
+      facet("M-42 -9H42L-17 -6Z","#fff");
+      facet("M-20 -23 -17 -12 -7 -9 -17 -6 -20 5 -23 -6 -34 -9 -23 -12Z","#fff");
+    };
+    if (tier >= 3) { stone(45,34,.5,-25); stone(124,29,.46,23); }
+    if (tier >= 4) { stone(21,62,.32,-29); stone(146,58,.38,32); }
+    stone(85,51,tier === 0 ? .9 : 1.07,0);
+    if (tier >= 1) stone(48,69,.55,-17);
+    if (tier >= 2) stone(119,68,.65,19);
+    for (const [x,y,r] of [[22,29,6],[133,13,5],[149,78,4],[67,10,3]]) {
+      shape(svg,"path",{d:"M0 -1 .22 -.22 1 0 .22 .22 0 1 -.22 .22 -1 0 -.22 -.22Z",
+        transform:"translate("+x+" "+y+") scale("+r+")",fill:"white"});
+    }
+    return svg;
+  }
+  function gemPack(pack, currency, tier) {
+    const price = new Intl.NumberFormat(undefined,{style:"currency",currency}).format(pack.cents / 100);
+    const label = money(pack.gems) + (pack.gems === 1 ? " gem" : " gems");
+    const button = B("",() => {
+      show("Gem packs",D("pack-notice",gemCluster(tier),h(label + " · " + price,3),
+        E("strong","","This server does not accept payments and never will."),
+        E("p","","These packs are here to recreate the original game’s shop. The prices are for display only."),
+        B("Got it",()=>dialog.close(),"btn primary")));
+    },"gem-pack");
+    button.setAttribute("aria-label",label+" · "+price+" · Display only");
+    button.setAttribute("aria-haspopup","dialog");
+    button.dataset.tier = tier;
+    button.append(D("gem-art",gemCluster(tier)),D("gem-quantity",E("b","",money(pack.gems)),pack.gems===1?"gem":"gems"),
+      D("gem-price",price,icon("info")));
+    return button;
+  }
   async function shop(mode = "coins") {
     const heading = D("shop-heading", h("Shop", 1), hint(mode === "history" ?
       "Review purchases made with your account." : mode === "coins" ?
-      "Find upgrade materials, energy and film." : "Check free gems and available packs."));
+      "Find upgrade materials, energy and film." : "Claim free gems and preview the original packs."));
     const switches = D(
       "chips",
       B("Coin Shop", () => go("shop"), mode === "coins" ? "on" : "", "coins"),
@@ -2783,14 +3135,10 @@
       return [heading, switches, orders];
     }
     if (mode === "gems") {
-      const result = await api("gems"),
-        packs = D("grid");
-      for (const a of result.gem_packs || []) {
-        const price = new Intl.NumberFormat(undefined, {
-          style: "currency",
-          currency: result.pack_currency,
-        }).format(a.cents / 100);
-        packs.append(D("tile", art(0, 5), h(money(a.gems) + " gems", 3), tag(price, "gems")));
+      const result = await api("gems"), packs = D("gem-shelf");
+      for (const [i,pack] of (result.gem_packs || []).entries()) {
+        const tier = Math.round(i * 4 / Math.max(1,result.gem_packs.length - 1));
+        packs.append(gemPack(pack,result.pack_currency,tier));
       }
       const claim = B(
         "Claim gems",
@@ -2803,22 +3151,13 @@
         "btn primary",
       );
       claim.disabled = !result.enabled || result.remaining < 1;
-      return [
-        heading,
-        switches,
-        D(
-          "panel stack",
-          h("Free gems"),
-          D(
-            "row apart",
-            money(result.remaining) + " of " + money(result.limit) + " left this " + result.period,
-            claim,
-          ),
-          hint("Resets " + when(result.reset)),
-        ),
-        packs.children.length ? h("Gem packs") : null,
-        packs,
-        packs.children.length ? hint("Prices are for display only. Payments are disabled.") : null,
+      const allowance = result.enabled ?
+        money(result.remaining) + " of " + money(result.limit) + " left this " + result.period : "Claims are disabled";
+      return [heading,switches,
+        D("gem-pass",D("pass-icon",icon("gift")),D("grow",h("Free gems"),E("b","",allowance),
+          result.enabled ? hint("Resets " + when(result.reset)) : null),claim),
+        packs.childElementCount ? D("gem-display",D("row apart",h("Gem packs"),row(icon("info"),
+          hint("Display only · No payments"))),packs) : null,
       ];
     }
     const stock = await api("shop"),

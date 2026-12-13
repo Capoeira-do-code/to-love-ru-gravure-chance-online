@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -28,6 +31,7 @@ internal sealed class ShopWindow
     private readonly bool offline;
     private readonly TextBox quantity;
     private readonly Button confirm;
+    private Button packOrigin;
     private readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(25) };
     private int available, pendingId, previousOrder;
     private bool closed, busy, preview, sized;
@@ -49,8 +53,10 @@ internal sealed class ShopWindow
         dialog.MaxHeight = SystemParameters.WorkArea.Height;
         dialog.Icon = owner.Icon;
         quantity = Find<TextBox>("Quantity");
-        Find<Image>("CoinArt").Source = ItemIcons.Lookup(0, 1);
-        Find<Image>("GemArt").Source = ItemIcons.Lookup(0, 5);
+        var coinArt = Find<Image>("CoinArt");
+        coinArt.Source = ItemIcons.Lookup(0, 1);
+        if (coinArt.Source == null) coinArt.Visibility = Visibility.Collapsed;
+        Find<Image>("GemArt").Source = ItemIcons.Lookup(0, 5) ?? (ImageSource)dialog.FindResource("Crystal");
         ItemIcons.Bind(Find<TextBlock>("Balance"), 0, 5, "Gems");
         confirm = Find<Button>("Confirm");
         Text("Mode", offline ? "OFFLINE" : "ONLINE");
@@ -66,6 +72,17 @@ internal sealed class ShopWindow
         {
             Find<Button>("FreeTab").Click += delegate { SelectView(false); };
             Find<Button>("PacksTab").Click += delegate { SelectView(true); };
+            var offers = Find<UniformGrid>("Offers");
+            offers.SizeChanged += delegate { offers.Columns = offers.ActualWidth >= 456 ? 2 : 1; };
+            Find<Button>("DismissPack").Click += delegate { DismissPack(); };
+            dialog.PreviewKeyDown += (sender, args) =>
+            {
+                if (args.Key == Key.Escape && packOrigin != null)
+                {
+                    args.Handled = true;
+                    DismissPack();
+                }
+            };
             Find<Border>("Meter").SizeChanged += delegate { UpdateMeter(); };
             var coins = Find<Button>("Coins");
             ItemIcons.Bind(coins, 0, 1, "Coins");
@@ -125,31 +142,59 @@ internal sealed class ShopWindow
     private void SelectView(bool packs)
     {
         preview = packs;
-        Find<TextBlock>("Allowance").Visibility = Find<StackPanel>("Presets").Visibility =
-            Find<StackPanel>("Claim").Visibility = confirm.Visibility = packs ? Visibility.Collapsed : Visibility.Visible;
+        if (packs && Find<Image>("PackScene").Source == null)
+            using (var stream = typeof(ShopWindow).Assembly.GetManifestResourceStream("Twilight.png"))
+                if (stream != null) Find<Image>("PackScene").Source = LauncherSettings.ReadArtwork(stream, 960);
+        Find<Border>("ClaimPanel").Visibility = Find<StackPanel>("Presets").Visibility =
+            confirm.Visibility = packs ? Visibility.Collapsed : Visibility.Visible;
+        confirm.IsDefault = !packs;
         Find<StackPanel>("Preview").Visibility = packs ? Visibility.Visible : Visibility.Collapsed;
-        Text("BalanceLabel", packs ? "Gem packs" : "Free gems");
-        Find<Button>("FreeTab").Style = (Style)dialog.FindResource(packs ? "UiQuietButton" : "UiButton");
-        Find<Button>("PacksTab").Style = (Style)dialog.FindResource(packs ? "UiButton" : "UiQuietButton");
+        Find<Button>("FreeTab").Style = (Style)dialog.FindResource(packs ? "ShopTab" : "ShopTabActive");
+        Find<Button>("PacksTab").Style = (Style)dialog.FindResource(packs ? "ShopTabActive" : "ShopTab");
         Find<ScrollViewer>("ShopScroll").ScrollToHome();
         Validate();
     }
 
+    private void PreviewPack(Button source, string summary)
+    {
+        if (busy || offline || !preview || packOrigin != null) return;
+        packOrigin = source;
+        Text("PackSummary", summary);
+        Find<DockPanel>("ShopBody").IsEnabled = false;
+        Find<Grid>("PackNotice").Visibility = Visibility.Visible;
+        var dismiss = Find<Button>("DismissPack");
+        dismiss.IsDefault = true;
+        dismiss.Focus();
+    }
+
+    private void DismissPack()
+    {
+        if (packOrigin == null) return;
+        Find<Button>("DismissPack").IsDefault = false;
+        Find<Grid>("PackNotice").Visibility = Visibility.Collapsed;
+        Find<DockPanel>("ShopBody").IsEnabled = true;
+        packOrigin.Focus();
+        packOrigin = null;
+    }
+
     private void ShowPacks(SocialHub.GemBalance result)
     {
-        var rows = Find<StackPanel>("Offers");
+        var rows = Find<UniformGrid>("Offers");
         rows.Children.Clear();
-        foreach (var pack in result.gem_packs ?? new SocialHub.GemPack[0])
+        var packs = result.gem_packs ?? new SocialHub.GemPack[0];
+        foreach (var pack in packs)
         {
-            var row = new DockPanel();
-            ItemIcons.Bind(row, 0, 3, pack.gems.ToString("N0") + " gems");
-            var price = new TextBlock { Text = result.pack_currency + "  " + (pack.cents / 100m).ToString("N2"),
-                FontWeight = FontWeights.SemiBold, Foreground = DesktopTheme.Brush("UiAccent"), VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(price, Dock.Right);
-            row.Children.Add(price);
-            row.Children.Add(new TextBlock { Text = "◇   " + pack.gems.ToString("N0") + " gems", FontWeight = FontWeights.SemiBold, FontSize = 16 });
-            rows.Children.Add(new Border { Background = DesktopTheme.Brush("UiField"), Child = row,
-                CornerRadius = new CornerRadius(10), Padding = new Thickness(15,13,15,13), Margin = new Thickness(0,0,0,6) });
+            string amount = pack.gems.ToString("N0");
+            string price = result.pack_currency + " " + (pack.cents / 100m).ToString("N2");
+            string summary = amount + " gems  ·  " + price;
+            var button = new Button {
+                Style = (Style)dialog.FindResource("GemPack"),
+                Content = new { Amount = amount, Price = price, Tier = 1 + 3 * rows.Children.Count / packs.Length }
+            };
+            AutomationProperties.SetName(button, summary + ", preview only");
+            AutomationProperties.SetHelpText(button, "View server payment policy");
+            button.Click += delegate { PreviewPack(button, summary); };
+            rows.Children.Add(button);
         }
         Find<FrameworkElement>("Tabs").Visibility = rows.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (!sized)

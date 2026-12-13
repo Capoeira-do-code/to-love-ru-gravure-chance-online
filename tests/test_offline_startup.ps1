@@ -131,3 +131,43 @@ foreach ($digest in @(('a' * 63), ('B' * 64), ('0' * 64 + ' --admin'))) {
     try { & $launcher -ClientOnly -StateRoot $PSScriptRoot -LauncherBinding $digest; throw 'Accepted an invalid binding.' }
     catch [System.Management.Automation.ParameterBindingException] {}
 }
+
+# The option cannot be forwarded to the connected client at either boundary.
+foreach ($scriptPath in $launcher, $file) {
+    $options = if ($scriptPath -eq $launcher) { @{ClientOnly=$true} } else { @{} }
+    try { & $scriptPath @options -StateRoot $PSScriptRoot -OfflineFreeShotCamera -Headless; throw 'Accepted online rotation.' }
+    catch { if ($_.Exception.Message -notmatch '^OfflineFreeShotCamera requires') { throw } }
+}
+$selector = $ast.Find({
+    param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Set-PauseTextLanguage'
+}, $false)
+. ([scriptblock]::Create($selector.Extent.Text))
+$localState = $PSScriptRoot
+$englishRoot = Join-Path $localState 'localization\en\v80'
+function Set-ManagedLanguageLibrary($Name, $LibraryRoot, $TargetHash, $KnownHashes) {
+    if ($Name -ne 'libspsys.so' -or $TargetHash -notin $KnownHashes) { throw 'Unknown target library.' }
+    if ($OfflineFreeShotCamera -ne $LibraryRoot.Contains('shot-rotation-v1')) { throw 'Wrong camera release.' }
+    [PSCustomObject]@{Hash=$TargetHash; Known=$KnownHashes}
+}
+$cameraHashes = @()
+foreach ($English in $false, $true) {
+    foreach ($AnimateHomeCharacter in $false, $true) {
+        $Offline = $FixOfflineTutorial = $true
+        $FixConnectedResults = $false
+        foreach ($IncludeTrainingEvents in $false, $true) {
+            $OfflineFreeShotCamera = $true
+            $enabled = Set-PauseTextLanguage
+            $OfflineFreeShotCamera = $false
+            $disabled = Set-PauseTextLanguage
+            if ($enabled.Hash -eq $disabled.Hash -or $enabled.Hash -notin $disabled.Known -or
+                $disabled.Hash -notin $enabled.Known) { throw 'Irreversible rotation option.' }
+            $cameraHashes += $enabled.Hash
+        }
+        $Offline = $FixOfflineTutorial = $IncludeTrainingEvents = $false
+        $FixConnectedResults = $true
+        $connected = Set-PauseTextLanguage
+        if ($cameraHashes | Where-Object { $_ -in $connected.Known }) { throw 'Offline Shot camera accepted online.' }
+    }
+}
+if (($cameraHashes | Sort-Object -Unique).Count -ne 8) { throw 'Missing Offline Shot camera variant.' }

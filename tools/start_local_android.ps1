@@ -28,6 +28,7 @@ param(
     [switch]$DesktopShop,
     [switch]$BaseSuit,
     [switch]$AnimateHomeCharacter,
+    [switch]$OfflineFreeShotCamera,
     [switch]$IncludeTrainingEvents,
     [switch]$FixConnectedRegistrationDate,
     [switch]$English,
@@ -54,6 +55,9 @@ if ($AnimateHomeCharacter -and ($Stop -or -not ($FixConnectedResults -or $FixOff
 }
 if ($IncludeTrainingEvents -and ($Stop -or -not $FixOfflineTutorial)) {
     throw 'IncludeTrainingEvents requires the managed Offline gameplay library.'
+}
+if ($OfflineFreeShotCamera -and ($Stop -or $NoLaunch -or -not $Offline -or -not $FixOfflineTutorial)) {
+    throw 'OfflineFreeShotCamera requires a managed Offline launch.'
 }
 if ($Offline) {
     if (-not $PSBoundParameters.ContainsKey('StateRoot') -or -not $StateRoot -or
@@ -1126,6 +1130,26 @@ function Set-PauseTextLanguage {
         $libraryRoot = Join-Path (Split-Path -Parent $libraryRoot) "$shopRelease\$edition"
         $targetHash = $shopEntryHashes[$targetHash]
         if (-not $targetHash) { throw 'The in-game shop has no verified digest.' }
+    }
+    if ($Offline) {
+        # Also recognize these variants with the option off, so the very next
+        # Offline launch can restore the standard sensitivity and drag limit.
+        $shotRotationHashes = @{
+            'a8ae38c6826349c097239f137a3fc1fe439bc5adbd9c6ee0ba000a11614aca4c' = 'e8d8383d8714a57997e288f215b1e51077cc466dd55e4802bbb55e3a2fe36e3f'
+            'b4d0c9476806a2d2ee6bdb9d221c70215e50b9251142c297b5b70af4910e1987' = '5a757e1512c5de7e9b6696c83720b83521ec1d025f75ed72da4b460c0c0d6b3a'
+            'b1a876091663dfa5d50c2968444517ed7c61db2e776279e8c63105abc43b07e2' = 'ea02f67311df80f2835d8b99d178f8a7d7a3db7b0a0965ea16cea2db45c75103'
+            '11e4024c5d60ce4e6d505c98d077c335b601fca419e96d4dccae365c59f7ef6c' = '187b359e8adc86a94fa23f45f6a15036f885486231a5be7d173bfbb3a3a2e070'
+            '3b6f386fb34d14e93f38cefca2a2b2248e7389a2fb57f356cb6f159c503925cf' = '1e1ff25274ce0ea9817b1ee221ee0d3d0098f73fa9ecbfa2566600a5adeaf3c5'
+            'bd01aae1ca51efc9368a09cb660f1358d1805be7928351c8503aefeddd183e16' = '256f433c5a1b127f1428ad5b21f9794caa7dc12a605a1e9feb194da58e41427d'
+            'd0df1619a5c409b65d18c168664c288325ca16b90b9c2ccb95383a5324b8371f' = '9a523bec85b799709df25a89a6ce4df9201823be00dd1adcce89a3cbc1227b5e'
+            '084e8562ddb21508ef57e739eee945d8a44a04bf320fbecf713dec8c42a7ddf3' = '0056fbe1fb9bc7e624d4c06b1334a923644a91d40ef07f06ae27c8a078954ad7'
+        }
+        $known += @($shotRotationHashes.Values)
+        if ($OfflineFreeShotCamera) {
+            $targetHash = $shotRotationHashes[$targetHash]
+            if (-not $targetHash) { throw 'The Offline Shot camera has no verified digest.' }
+            $libraryRoot = Join-Path (Split-Path -Parent $libraryRoot) "shot-rotation-v1\$edition"
+        }
     }
     Set-ManagedLanguageLibrary 'libspsys.so' $libraryRoot $targetHash $known $nativeLanguageMarker (Split-Path -Leaf $englishRoot)
 }

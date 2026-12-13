@@ -120,6 +120,7 @@ internal sealed class Launcher
     private DateTime nextUpdateCheck = DateTime.MinValue;
     private Task<ClientUpdates.CheckResult> updateCheck;
     private string readyVersion;
+    private readonly string[] restartArguments;
     private readonly Window window;
     private readonly DispatcherTimer timer;
     private readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -330,6 +331,9 @@ internal sealed class Launcher
         DesktopTheme.Changed += LayoutHome;
         LayoutHome();
         var options = ParseOptions(args);
+        // A restart is a return to Home, even if a shortcut started a game.
+        restartArguments = options.Where(pair => !string.IsNullOrEmpty(pair.Value))
+            .SelectMany(pair => new[] { pair.Key, pair.Value }).ToArray();
         options.TryGetValue("-StateRoot", out requestedState);
         options.TryGetValue("-SdkRoot", out sdk);
         playOfflineOnOpen = options.ContainsKey("-PlayOffline");
@@ -350,6 +354,7 @@ internal sealed class Launcher
 
         Text("VersionNumber", "v" + ClientUpdates.CurrentVersion);
         Button("ClientVersion").Click += delegate { Act(() => LauncherSettings.ShowReleaseNotes(window)); };
+        Button("ClientUpdate").Click += async delegate { await ApplyClientUpdate(); };
         Button("HomeOpen").Click += delegate { Find<ScrollViewer>("HomeScroll").ScrollToHome(); };
         Button("OfflineStart").Click += (sender, eventArgs) => Act(() => Play(offline));
         Button("OnlineStart").Click += (sender, eventArgs) => Act(() => Play(online));
@@ -614,7 +619,7 @@ internal sealed class Launcher
             panel.Height = rows ? 54 : 92;
             double inset = width < 650 ? 10 : rows ? 14 : 20;
             panel.Padding = new Thickness(inset, 0, inset, 0);
-            panel.CornerRadius = rows && count > 1 ? second ? new CornerRadius(0,0,9,9) : new CornerRadius(9,9,0,0)
+            panel.CornerRadius = rows && count > 1 ? second ? new CornerRadius(0,0,4,4) : new CornerRadius(4,4,0,0)
                 : (CornerRadius)window.FindResource("UiRadius");
             panel.BorderThickness = rows && second ? new Thickness(1,0,1,1) : new Thickness(1);
             var heading = Find<TextBlock>(mode + "Heading");
@@ -1053,6 +1058,7 @@ internal sealed class Launcher
             if (settings.EnglishMode)
                 options.Add("-English");
             if (settings.SkipTutorial) options.Add("-SkipTutorial");
+            if (settings.OfflineFreeShotCamera) options.Add("-OfflineFreeShotCamera");
             if (settings.SkipGameplay) options.Add("-SkipGameplay");
             if (settings.UnlockQuests) options.Add("-UnlockQuests");
             if (settings.IncludeTrainingEvents)
@@ -1725,17 +1731,95 @@ internal sealed class Launcher
         return updateCheck;
     }
 
+    private bool RestartBlocked()
+    {
+        return dataJob != null || restartOfflineBy.HasValue || clients.Any(ClientBusy);
+    }
+
+    private void RefreshUpdateAction()
+    {
+        var action = Button("ClientUpdate");
+        var version = readyVersion ?? ClientUpdates.AvailableVersion;
+        action.Visibility = version == null ? Visibility.Collapsed : Visibility.Visible;
+        if (version == null) return;
+        bool ready = readyVersion != null;
+        bool downloading = !ready && updateCheck != null && !updateCheck.IsCompleted;
+        bool blocked = ready && RestartBlocked();
+        action.IsEnabled = initialized && !closing && !downloading && !blocked;
+        Text("UpdateGlyph", ready ? "\uE777" : "\uE896");
+        Text("UpdateLabel", ready ? "Restart & update" : downloading ? "Updating…" : "Update");
+        action.ToolTip = blocked ? (dataJob == null ? "End your game session before restarting." : "Wait for game files to finish installing.") :
+            ready ? "Restart the launcher to use version " + version + "." :
+            downloading ? "Downloading and verifying version " + version + "." :
+            "Download and verify version " + version + ".";
+    }
+
+    private async Task ApplyClientUpdate()
+    {
+        if (!initialized || closing || !Button("ClientUpdate").IsEnabled) return;
+        if (readyVersion == null)
+        {
+            var check = CheckUpdates();
+            RefreshUpdateAction();
+            var result = await check;
+            if (!closing && result.ReadyVersion == null) Say(result.Message);
+            RefreshUpdateAction();
+            return;
+        }
+        if (RestartBlocked()) return;
+        timer.Stop();
+        window.IsEnabled = false;
+        var version = readyVersion;
+        Say("Verifying version " + version + "…");
+        try
+        {
+            var start = await Task.Run(() => ClientUpdates.PrepareRestart(project, version, restartArguments));
+            if (closing || RestartBlocked()) return;
+            // Release the save lock before handing off to the installed launcher.
+            var lockPath = stateLock.Name;
+            stateLock.Dispose();
+            try
+            {
+                Process.Start(start).Dispose();
+            }
+            catch
+            {
+                try { stateLock = File.Open(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+                catch { canClose = true; window.Close(); }
+                throw;
+            }
+            canClose = true;
+            window.Close();
+        }
+        catch (Exception error)
+        {
+            Trace.WriteLine(error);
+            readyVersion = null;
+            Say("Could not verify or start the update. Check for updates again in Settings.");
+        }
+        finally
+        {
+            if (!canClose)
+            {
+                window.IsEnabled = true;
+                RefreshUpdateAction();
+                timer.Start();
+            }
+        }
+    }
+
     private async Task<ClientUpdates.CheckResult> CheckAndReportUpdate()
     {
         try
         {
             var result = await ClientUpdates.CheckForUpdateAsync();
             nextUpdateCheck = result.Failed ? DateTime.UtcNow.AddMinutes(30) : DateTime.UtcNow.AddHours(6);
-            if (!closing && result.ReadyVersion != null && readyVersion != result.ReadyVersion)
+            if (!closing && !result.Failed)
             {
+                bool changed = readyVersion != result.ReadyVersion;
                 readyVersion = result.ReadyVersion;
-                Button("ClientVersion").ToolTip = "Release notes and credits. " + result.Message;
-                Say(result.Message);
+                RefreshUpdateAction();
+                if (changed) Say(readyVersion == null ? result.Message : "Version " + readyVersion + " is ready.");
             }
             return result;
         }
@@ -1754,6 +1838,7 @@ internal sealed class Launcher
         if (offlinePlayTime.IsRunning) SaveTime(false);
         bool enabled = initialized && !closing;
         bool canLaunch = enabled && dataJob == null;
+        RefreshUpdateAction();
         Uri selectedEndpoint = null;
         string onlineIssue = null;
         if (settings.UseRemoteServer)

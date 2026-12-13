@@ -183,20 +183,15 @@ class ProfileStore:
     def server_economy(self) -> bool:
         return (self.directory.parent / ECONOMY_FILE).is_file()
 
-    @property
-    def progressive_start(self) -> bool:
-        return self.server_economy or (self.directory.parent / ONLINE_PROGRESSION_FILE).is_file()
-
     def enable_online_progression(self) -> None:
-        # Also signal the separately running admin panel on this server volume.
+        # Older admin builds running on the same volume still read this flag.
+        # New accounts no longer depend on its presence or on economy settings.
         marker = self.directory.parent / ONLINE_PROGRESSION_FILE
         if not marker.is_file():
             marker.parent.mkdir(parents=True, exist_ok=True)
             marker.touch()
 
     def initial_items(self) -> dict[str, int]:
-        if not self.progressive_start:
-            return {}
         from local_rewards import starter_inventory
         return starter_inventory()
 
@@ -371,7 +366,7 @@ class ProfileStore:
     def register(
         self, client_id: str, key: bytes, name: str, *,
         guided_start: bool = False, preserve_guided_tutorial: bool = False,
-        ranked_start: bool = False, starter_affinity: bool = False,
+        ranked_start: bool = False,
         initial_capacities: Mapping[str, int] | None = None,
         guest_slot: str | None = None,
     ) -> None:
@@ -389,12 +384,9 @@ class ProfileStore:
             binding = {"key_material": key.hex()}
             if ranked_start:
                 binding[QUEST_EXPERIENCE] = 0
-            progressive = self.progressive_start
-            if starter_affinity or progressive:
-                binding[STARTER_AFFINITY] = True
+            binding[STARTER_AFFINITY] = True
             now = datetime.now(timezone.utc)
-            if guided_start or progressive:
-                binding["registered_at"] = now.strftime("%Y-%m-%d %H:%M:%S")
+            binding["registered_at"] = now.strftime("%Y-%m-%d %H:%M:%S")
             if guided_start:
                 binding["tutorial_count"] = 0 if preserve_guided_tutorial else 1
             if guided_start and preserve_guided_tutorial:
@@ -406,7 +398,7 @@ class ProfileStore:
                     account["client_id"] = client_id
                 # Pending accounts created before the update already have a
                 # wardrobe under the legacy rules. Don't reset it on enrollment.
-                if progressive and (not pending or progressive_inventory(record)):
+                if not pending or progressive_inventory(record):
                     # Preserve explicit pre-enrollment grants, never inherit the
                     # complete offline template. Date the kit at first sign-in.
                     kit = initial_wardrobe(int(now.timestamp()))
@@ -505,8 +497,7 @@ class ProfileStore:
             # their ledger. Do not retain a second, stale copy of that balance.
             initial = {k: v for k, v in self.initial_items().items() if k not in ("3", "4", "5")}
             record = {"name": name, "gems": gems, "items": {**initial, **items}, **(capacities or {})}
-            if self.progressive_start:
-                record[GRAVURE_UNLOCKED] = initial_wardrobe(int(time()))
+            record[GRAVURE_UNLOCKED] = initial_wardrobe(int(time()))
             if require_enrollment:
                 used = {name.upper()}
                 for _, other in self.records(self.directory):

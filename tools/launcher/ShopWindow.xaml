@@ -4,15 +4,111 @@
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" FontSize="13"
         Background="{DynamicResource UiBackground}" Foreground="{DynamicResource UiText}" UseLayoutRounding="True">
     <Window.Resources>
+        <CornerRadius x:Key="UiInnerRadius">3</CornerRadius>
+        <!-- Faceted currency mark for the preview. It also works before the
+             player has downloaded the game's item icon archive. -->
+        <DrawingImage x:Key="Crystal">
+            <DrawingImage.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#594296" Geometry="M1,18 L15,2 49,2 63,18 32,55 Z"/>
+                    <GeometryDrawing Brush="#97DFFF" Geometry="M4,18 L16,4 48,4 60,18 32,51 Z"/>
+                    <GeometryDrawing Brush="#C7A9FD" Geometry="M4,18 L16,4 20,18 Z M44,18 L48,4 60,18 Z"/>
+                    <GeometryDrawing Brush="#E7EAFF" Geometry="M16,4 L32,4 20,18 Z M32,4 L48,4 44,18 Z"/>
+                    <GeometryDrawing Brush="#E1FFFF" Geometry="M20,18 L32,4 44,18 Z"/>
+                    <GeometryDrawing Brush="#9172EE" Geometry="M4,18 L20,18 32,51 Z"/>
+                    <GeometryDrawing Brush="#C26BE8" Geometry="M44,18 L60,18 32,51 Z"/>
+                    <GeometryDrawing Brush="#7293FB" Geometry="M20,18 L44,18 32,51 Z"/>
+                    <GeometryDrawing Brush="#A6D3FF" Geometry="M20,18 L44,18 25,31 Z"/>
+                    <GeometryDrawing Brush="#EAC9FF" Geometry="M44,18 L39,31 32,51 44,29 Z"/>
+                    <GeometryDrawing Brush="White" Geometry="M4,18 L32,16 60,18 32,20 Z M15,7 L17,16 25,18 17,20 15,28 13,20 6,18 13,16 Z"/>
+                </DrawingGroup>
+            </DrawingImage.Drawing>
+        </DrawingImage>
+        <Style x:Key="ShopTab" TargetType="Button" BasedOn="{StaticResource UiQuietButton}">
+            <Setter Property="Padding" Value="6,7"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="BorderThickness" Value="0,0,0,2"/>
+        </Style>
+        <Style x:Key="ShopTabActive" TargetType="Button" BasedOn="{StaticResource ShopTab}">
+            <Setter Property="Foreground" Value="{DynamicResource UiAccent}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource UiAccent}"/>
+        </Style>
+        <Style x:Key="GemPack" TargetType="Button" BasedOn="{StaticResource UiButton}">
+            <Setter Property="Background" Value="{DynamicResource UiPanel}"/>
+            <Setter Property="Margin" Value="4"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <Grid Height="80">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72"/>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="24"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid Margin="1,1,0,1">
+                                <Path Fill="{DynamicResource UiTint}" Data="M0,0 H72 L56,78 H0 Z" Stretch="Fill"/>
+                                <Image x:Name="Left" Width="29" Margin="-27,-22,0,0" Source="{StaticResource Crystal}"
+                                       RenderTransformOrigin=".5,.5" Visibility="Collapsed">
+                                    <Image.RenderTransform><RotateTransform Angle="-18"/></Image.RenderTransform>
+                                </Image>
+                                <Image x:Name="Right" Width="29" Margin="21,-27,0,0" Source="{StaticResource Crystal}"
+                                       RenderTransformOrigin=".5,.5" Visibility="Collapsed">
+                                    <Image.RenderTransform><RotateTransform Angle="18"/></Image.RenderTransform>
+                                </Image>
+                                <Image x:Name="Main" Width="40" Margin="-6,0,0,0" Source="{StaticResource Crystal}"/>
+                            </Grid>
+                            <StackPanel Grid.Column="1" Margin="5,0,0,0" VerticalAlignment="Center">
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Amount}" FontSize="23" FontWeight="Bold" Typography.NumeralAlignment="Tabular"/>
+                                        <TextBlock Text="gems" VerticalAlignment="Bottom" Margin="5,0,0,3" Foreground="{DynamicResource UiSecondary}"/>
+                                    </StackPanel>
+                                </Viewbox>
+                                <TextBlock Text="{Binding Price}" Margin="0,2,0,0" Foreground="{DynamicResource UiAccent}" Typography.NumeralAlignment="Tabular"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="&#xE946;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal"
+                                       Foreground="{DynamicResource UiMuted}" VerticalAlignment="Center"/>
+                        </Grid>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Tier}" Value="2">
+                                <Setter TargetName="Left" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Main" Property="Margin" Value="8,9,0,0"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Tier}" Value="3">
+                                <Setter TargetName="Left" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Right" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Main" Property="Margin" Value="-6,13,0,0"/>
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource UiAccent}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="Step" TargetType="Button" BasedOn="{StaticResource UiButton}">
             <Setter Property="Padding" Value="9,4"/>
             <Setter Property="MinWidth" Value="36"/>
             <Setter Property="Background" Value="{DynamicResource UiPanel}"/>
         </Style>
     </Window.Resources>
-    <DockPanel>
-        <Button Content="Close" DockPanel.Dock="Bottom" Margin="22,0,22,12" IsCancel="True"
-                Style="{StaticResource UiQuietButton}" HorizontalAlignment="Right"/>
+    <Grid Background="{DynamicResource UiBackground}">
+    <DockPanel x:Name="ShopBody">
+        <DockPanel DockPanel.Dock="Bottom" Margin="22,5,22,12">
+            <Button Content="Close" DockPanel.Dock="Right" IsCancel="True" Style="{StaticResource UiQuietButton}"/>
+            <Button x:Name="Reload" HorizontalAlignment="Left" Style="{StaticResource Step}" Padding="14,4"
+                    AutomationProperties.Name="Refresh shop" ToolTip="Refresh shop">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="Refresh"/>
+                </StackPanel>
+            </Button>
+        </DockPanel>
         <ScrollViewer x:Name="ShopScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="22,20,22,8">
                 <DockPanel Margin="0,0,0,16">
@@ -25,13 +121,16 @@
                     <TextBlock x:Name="Heading" Text="Gem Shop" FontWeight="SemiBold" FontSize="28" VerticalAlignment="Center"/>
                     <TextBlock x:Name="Mode" Margin="12,3,6,0" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource UiMuted}"/>
                 </DockPanel>
-                <Border x:Name="Tabs" Visibility="Collapsed" Padding="3" Margin="0,0,0,16" Style="{StaticResource UiPanelBorder}" Background="{DynamicResource UiField}">
-                    <StackPanel Orientation="Horizontal">
-                        <Button x:Name="FreeTab" Content="Free gems" MinHeight="30"/>
-                        <Button x:Name="PacksTab" Content="Gem packs" MinHeight="30"/>
-                    </StackPanel>
+                <Border x:Name="Tabs" Visibility="Collapsed" Margin="0,0,0,14" BorderBrush="{DynamicResource UiBorder}" BorderThickness="0,0,0,1">
+                    <Border.Resources>
+                        <CornerRadius x:Key="UiInnerRadius">0</CornerRadius>
+                    </Border.Resources>
+                    <UniformGrid Columns="2" Margin="0,0,0,-1">
+                        <Button x:Name="FreeTab" Content="Free gems"/>
+                        <Button x:Name="PacksTab" Content="Gem packs"/>
+                    </UniformGrid>
                 </Border>
-                <Border Style="{StaticResource UiPanelBorder}" Padding="20,20">
+                <Border x:Name="ClaimPanel" Style="{StaticResource UiPanelBorder}" CornerRadius="4" Padding="20,20">
                     <StackPanel>
                         <DockPanel>
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
@@ -67,26 +166,74 @@
                             </Border>
                             <Button x:Name="Confirm" Style="{StaticResource UiPrimaryButton}" Content="Claim free gems" IsEnabled="False" IsDefault="True"/>
                         </StackPanel>
-                        <StackPanel x:Name="Preview" Visibility="Collapsed">
-                            <TextBlock Text="Preview only. Payments are unavailable." Foreground="{DynamicResource UiMuted}" Margin="0,15,0,12" TextWrapping="Wrap"/>
-                            <StackPanel x:Name="Offers"/>
-                        </StackPanel>
                     </StackPanel>
                 </Border>
-                <DockPanel Margin="0,16,0,0">
-                    <Button DockPanel.Dock="Right" x:Name="Reload" Style="{StaticResource Step}" Padding="14,4" AutomationProperties.Name="Refresh shop" ToolTip="Refresh shop">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBlock Text="Refresh"/>
+                <StackPanel x:Name="Preview" Visibility="Collapsed">
+                    <Grid Height="82" Background="#211C45" ClipToBounds="True">
+                        <Image x:Name="PackScene" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <Rectangle>
+                            <Rectangle.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Color="#EF181630" Offset="0"/>
+                                    <GradientStop Color="#921E1A46" Offset=".55"/>
+                                    <GradientStop Color="#08271842" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Rectangle.Fill>
+                        </Rectangle>
+                        <StackPanel Margin="18,0" VerticalAlignment="Center">
+                            <TextBlock Text="GEM BALANCE" FontSize="11" Foreground="#E7E1FF" FontWeight="SemiBold"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{StaticResource Crystal}" Width="29" Margin="0,4,9,0"/>
+                                <TextBlock Text="{Binding ElementName=Balance,Path=Text}" FontSize="26" Foreground="White" FontWeight="Bold"/>
+                            </StackPanel>
                         </StackPanel>
-                    </Button>
-                    <StackPanel Orientation="Horizontal" x:Name="Presets">
-                        <Button x:Name="Ten" Content="10" Style="{StaticResource Step}"/>
-                        <Button x:Name="Hundred" Content="100" Margin="8,0,0,0" Style="{StaticResource Step}"/>
-                    </StackPanel>
-                </DockPanel>
-                <TextBlock x:Name="Feedback" Style="{StaticResource Status}" Margin="0,12,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    </Grid>
+                    <DockPanel Margin="1,13,0,8">
+                        <TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" Margin="0,3,7,0" Foreground="{DynamicResource UiMuted}"/>
+                        <TextBlock Text="Display only. Select a pack for details." Foreground="{DynamicResource UiSecondary}" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    <UniformGrid x:Name="Offers" Columns="2" Margin="-4,0"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" x:Name="Presets" Margin="0,16,0,0">
+                    <Button x:Name="Ten" Content="10" Style="{StaticResource Step}"/>
+                    <Button x:Name="Hundred" Content="100" Margin="8,0,0,0" Style="{StaticResource Step}"/>
+                </StackPanel>
+                <TextBlock x:Name="Feedback" Margin="0,12,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource Status}">
+                            <Style.Triggers>
+                                <Trigger Property="Text" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>
+    <Grid x:Name="PackNotice" Background="#B20F0D22" Visibility="Collapsed"
+          KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Cycle">
+        <Border Style="{StaticResource UiPanelBorder}" BorderThickness="0" CornerRadius="4" Padding="0"
+                VerticalAlignment="Center" Margin="20" MaxWidth="382">
+            <StackPanel>
+                <Border Height="4" Background="{DynamicResource UiAccent}"/>
+                <StackPanel Margin="23,20,23,21">
+                    <DockPanel>
+                        <Image Source="{StaticResource Crystal}" Width="44" Margin="0,0,14,0"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="PackSummary" Foreground="{DynamicResource UiMuted}" FontSize="12" TextWrapping="Wrap"/>
+                            <TextBlock Text="Free to play" FontSize="23" FontWeight="Bold"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock x:Name="PaymentPolicy" FontSize="15" LineHeight="22" TextWrapping="Wrap" Margin="0,16,0,21"
+                               Text="This server does not accept payments and never will. These packs are here to recreate the original game’s shop."
+                               AutomationProperties.LiveSetting="Assertive"/>
+                    <Button x:Name="DismissPack" Content="Got it" Style="{StaticResource UiPrimaryButton}" MinHeight="40"
+                            AutomationProperties.HelpText="{Binding ElementName=PaymentPolicy,Path=Text}"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+    </Grid>
 </Window>

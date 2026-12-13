@@ -9,6 +9,7 @@ tools/browser_local.html
 tools/browser_local.js
 tools/browser_local.py
 tools/club_community.py
+tools/club_contests.py
 tools/club_trade.py
 tools/connected_registration_date.py
 tools/english-menu-patches.json
@@ -66,6 +67,7 @@ tools/offline_inventory.py
 tools/offline_launch_cache.py
 tools/offline_profile.py
 tools/offline_progress.py
+tools/offline_shot_camera.py
 tools/player_club.css
 tools/player_club.html
 tools/player_club.js

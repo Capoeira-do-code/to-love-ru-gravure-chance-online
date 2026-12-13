@@ -36,13 +36,21 @@ Read the prologue, choose a leader and a friend, then match tiles before time ru
 
 Move the pointer to the top center of the game window to show the toolbar. Use **Stop** to end a session cleanly. If the screen stutters or stays black, try **Settings → Display → Graphics → Compatibility** and restart the game.
 
+For continuous horizontal turns in Shot and Pro Shot, enable **Settings → Gameplay → Offline play → 360° Shot rotation**. Short drags keep the original precision and long drags turn faster. The option starts off and applies on your next offline launch.
+
 ## Player Club
 
 Open **Profile** from the launcher or select your name or rank during a game. **Edit offline profile → Collection** shows your local collection. Sign in through the game on a compatible server to use the online features below.
 
 New profiles start with **Everyone** visibility, which includes visitors without an account. Open **Privacy** to choose who can see each section. Your wallet, messages, game log and purchase history stay private.
 
-Open a photo from **Gallery**, **Feed** or a pinboard to like it or leave a comment. The three-dot menu includes card details when available. Choose **Edit profile → Arrange** to align your pins, then **Save page** to keep the layout.
+The profile cover is your pinboard. Use **Edit profile** to crop your pictures, change the theme and arrange photos, stickers and notes. You can undo and redo changes before choosing **Save page**. The feed below the cover shows that player's shared photos and rare pulls.
+
+On an updated server, new online players start with one basic outfit per character, one pose, one background and one accessory. Create your first photo card in the tutorial. Existing collections are preserved.
+
+After the tutorial, open **Contests → Entry** during an active round to submit a card. You can enter up to five. Voting costs one unit of the same vote energy you use in the game. **Skip** is free. Check **Ranking** for standings and **History** for your own votes. Players who cannot see your cards and gallery get an outfit preview instead of your photo.
+
+Open a photo from **Gallery**, **Feed** or a pinboard to like it or leave a comment. The three-dot menu includes card details when available.
 
 | Coin Shop | Marketplace |
 | :---: | :---: |
@@ -52,7 +60,9 @@ Open a photo from **Gallery**, **Feed** or a pinboard to like it or leave a comm
 | ![Gacha draws with costs, ticket exchanges and drop rates](docs/screenshots/gacha.png) | ![A group post with an item from a member's collection](docs/screenshots/groups.png) |
 | Choose a draw and compare rewards, costs and **Drop rates**. | Share photos, poses and items with group members. |
 
-**Game log → All** brings together account activity, team lineups, gifts, missions and quest history. Filter online activity by date, category or search term.
+**Game log → All** groups activity by day. Search for a term, select a category or open **Dates** to set a range. Use the other tabs for team lineups, gifts, missions and quest history.
+
+**Gem packs** recreates the original shop for display. This server will never accept payments. **Claim gems** uses your free allowance when the server offers one.
 
 The screenshots use test profiles in the light **Studio** and dark **Sakura** themes. Your balances, event listings and available features depend on your save and server.
 
@@ -70,7 +80,7 @@ Online play can install 742 game files directly. Offline play extracts the same 
 
 Open the original **To Love Ru.exe** each time. It checks for signed updates and applies them on the next launch.
 
-Starting with **v1.0.3**, choose **Settings → Check for updates** to check manually. Click the version number in the launcher to open **Release notes** and **Credits**.
+Choose **Settings → Check for updates** to check manually. Once a signed update is ready, close any active game and use **Restart & update** next to the version number. Click the number to read the current release notes. **Older release notes** and **Credits** open separate pages.
 
 To return to an earlier version, close the game and run `.\Rollback-Client.ps1` from Windows PowerShell in the installation folder. Use `.\Rollback-Client.ps1 -Restore` to re-enable the update. [Updates and rollback](Client-Updates.md) leave your saves intact.
 

@@ -5,6 +5,8 @@
         FontFamily="Segoe UI" FontSize="13" Background="{DynamicResource UiBackground}" Foreground="{DynamicResource UiText}"
         UseLayoutRounding="True" SnapsToDevicePixels="True" xml:lang="en-US">
     <Window.Resources>
+        <CornerRadius x:Key="UiRadius">4</CornerRadius>
+        <CornerRadius x:Key="UiInnerRadius">3</CornerRadius>
         <Style TargetType="TextBox" BasedOn="{StaticResource UiTextBox}"/>
         <Style TargetType="Label">
             <Setter Property="Foreground" Value="{DynamicResource UiSecondary}"/>
@@ -134,11 +136,17 @@
             <TabItem Header="_Gameplay" Tag="&#xE7FC;">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                    <Border Style="{StaticResource UiPanelBorder}" Padding="20,17">
+                    <Border Style="{StaticResource UiPanelBorder}" Padding="20,14,20,8">
                       <StackPanel>
-                        <TextBlock Style="{StaticResource SectionHeading}"><Run Text="&#xE7FC; " FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource UiAccent}" FontWeight="Normal"/> Offline progress</TextBlock>
-                        <TextBlock Text="These shortcuts apply on your next offline launch. Progress already earned or unlocked will be kept when you turn them off."
+                        <TextBlock Style="{StaticResource SectionHeading}"><Run Text="&#xE7FC; " FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource UiAccent}" FontWeight="Normal"/> Offline play</TextBlock>
+                        <TextBlock Text="Changes apply on your next offline launch. You keep any progress earned with shortcuts."
                                    Style="{StaticResource Detail}" Margin="0,4,0,6" />
+                        <CheckBox x:Name="OfflineFreeShotCamera" Content="360° Shot rotation"
+                                  ToolTip="Turn the Shot camera horizontally without a drag limit. Offline only."
+                                  AutomationProperties.HelpText="Drag left or right to rotate the Shot camera freely on your next offline launch."/>
+                        <TextBlock Text="Drag left or right to rotate the camera freely in Shot and Pro Shot. Offline only."
+                                   Style="{StaticResource Detail}" Margin="0,-3,0,9"/>
+                        <Border Height="1" Background="{DynamicResource UiSoft}"/>
                         <CheckBox x:Name="SkipTutorial" Content="Skip the tutorial after registration" />
                         <Border Height="1" Background="{DynamicResource UiSoft}"/>
                         <CheckBox x:Name="UnlockQuests" Content="Unlock quest stages" />
@@ -148,7 +156,7 @@
                         <CheckBox x:Name="IncludeTrainingEvents" Content="Include training missions in offline mode" />
                       </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource UiPanelBorder}" Margin="0,16,0,0" Padding="20,16">
+                    <Border Style="{StaticResource UiPanelBorder}" Margin="0,12,0,0" Padding="20,12,20,8">
                       <StackPanel>
                         <TextBlock Text="Game options" Style="{StaticResource SectionHeading}" />
                         <CheckBox x:Name="EnglishMode" Content="Play in English"
@@ -200,14 +208,15 @@
                 <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" Foreground="{DynamicResource UiSecondary}"
                            Margin="0,0,0,12" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
                 <DockPanel>
-                    <Button x:Name="SaveSettings" DockPanel.Dock="Right" IsDefault="True" Style="{StaticResource UiPrimaryButton}" Margin="8,0,0,0">
+                    <Button x:Name="SaveSettings" DockPanel.Dock="Right" IsDefault="True" Style="{StaticResource UiPrimaryButton}"
+                            Template="{StaticResource ActionSurface}" Margin="8,0,0,0">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE74E;" VerticalAlignment="Center" FontWeight="Normal" Margin="0,0,8,0"/>
                             <AccessText Text="_Save"/>
                         </StackPanel>
                     </Button>
                     <Button DockPanel.Dock="Right" Content="Cancel" IsCancel="True" Style="{StaticResource UiQuietButton}"/>
-                    <Button x:Name="CheckUpdates" DockPanel.Dock="Left" Style="{StaticResource UiButton}"
+                    <Button x:Name="CheckUpdates" DockPanel.Dock="Left" Style="{StaticResource UiButton}" Template="{StaticResource ActionSurface}"
                             AutomationProperties.Name="Check for updates" ToolTip="Check for a signed Windows client update">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE895;" VerticalAlignment="Center"

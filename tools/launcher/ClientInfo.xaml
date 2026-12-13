@@ -1,10 +1,12 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="To Love Ru · Release notes and credits" Width="654" Height="710" MinWidth="420" MinHeight="360"
+        Title="To Love Ru · Release notes" Width="654" Height="638" MinWidth="420" MinHeight="360"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" FontSize="13"
         Background="{DynamicResource UiBackground}" Foreground="{DynamicResource UiText}"
         UseLayoutRounding="True" SnapsToDevicePixels="True" xml:lang="en-US">
     <Window.Resources>
+        <CornerRadius x:Key="UiRadius">4</CornerRadius>
+        <CornerRadius x:Key="UiInnerRadius">3</CornerRadius>
         <Style x:Key="Heading" TargetType="TextBlock">
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="15"/>
@@ -23,9 +25,12 @@
             <Setter Property="Width" Value="73"/>
             <Setter Property="Margin" Value="0,2,0,0"/>
         </Style>
-        <Style x:Key="Credit" TargetType="TextBlock" BasedOn="{StaticResource Heading}">
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Margin" Value="0,12,0,0"/>
+        <Style x:Key="FeatureIcon" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Margin" Value="0,3,0,0"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiAccent}"/>
         </Style>
     </Window.Resources>
     <DockPanel>
@@ -34,21 +39,78 @@
                     Background="{DynamicResource UiTint}" Padding="12,6" Margin="12,0,0,0">
                 <TextBlock x:Name="InstalledVersion" FontWeight="SemiBold" Foreground="{DynamicResource UiAccent}"/>
             </Border>
-            <TextBlock Text="Release notes" FontSize="25" Style="{StaticResource Heading}"/>
+            <TextBlock x:Name="NotesTitle" Text="Release notes" FontSize="24" Style="{StaticResource Heading}" VerticalAlignment="Center"/>
         </DockPanel>
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource UiSide}" BorderBrush="{DynamicResource UiBorder}"
                 BorderThickness="0,1,0,0" Padding="24,12">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Style="{StaticResource UiButton}" Content="_Close" MinWidth="94"
+                <Button DockPanel.Dock="Right" Style="{StaticResource UiPrimaryButton}" Template="{StaticResource ActionSurface}" Content="_Close" MinWidth="82"
                         IsCancel="True" IsDefault="True"/>
-                <TextBlock Text="To Love Ru · Gravure Chance" VerticalAlignment="Center"
-                           Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                <WrapPanel HorizontalAlignment="Left">
+                    <Button x:Name="OlderNotes" Style="{StaticResource UiButton}" Template="{StaticResource ActionSurface}"
+                            Padding="11,4" Margin="0,0,8,0" AutomationProperties.Name="Older release notes">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                            <AccessText Text="_Older release notes"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="Credits" Style="{StaticResource UiButton}" Template="{StaticResource ActionSurface}" Content="C_redits"/>
+                    <Button x:Name="BackToLatest" Visibility="Collapsed" Style="{StaticResource UiButton}" Template="{StaticResource ActionSurface}" AutomationProperties.Name="Back to latest">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                            <AccessText Text="_Back to latest"/>
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
             </DockPanel>
         </Border>
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="NotesScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,0,24,20">
                 <Border Style="{StaticResource UiPanelBorder}" Padding="19,16">
-                    <StackPanel>
+                    <Grid>
+                        <StackPanel x:Name="LatestRelease">
+                            <DockPanel>
+                                <TextBlock x:Name="ReleaseVersion" Text="v1.0.6" Style="{StaticResource Version}" FontSize="16" Width="68" Foreground="{DynamicResource UiAccent}"/>
+                                <TextBlock Text="Photo contests and 360° Shot rotation" Style="{StaticResource Heading}" FontSize="19"/>
+                            </DockPanel>
+                            <Border Height="1" Margin="0,16" Background="{DynamicResource UiBorder}"/>
+                            <DockPanel>
+                                <TextBlock Text="&#xE7FC;" Style="{StaticResource FeatureIcon}"/>
+                                <StackPanel>
+                                    <TextBlock Text="Launcher and offline camera" Style="{StaticResource Heading}"/>
+                                    <TextBlock Style="{StaticResource Note}" Text="Home has new angled buttons. Restart &amp; update appears when a release is ready. In Gameplay, enable 360° Shot rotation for offline Shot and Pro Shot."/>
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel Margin="0,12,0,0">
+                                <TextBlock Text="&#xEB9F;" Style="{StaticResource FeatureIcon}"/>
+                                <StackPanel>
+                                    <TextBlock Text="Player Club profiles" Style="{StaticResource Heading}"/>
+                                    <TextBlock Style="{StaticResource Note}" Text="Your pinboard is now your profile cover. Undo or redo edits before saving. The feed below shows each player's shared photos and rare pulls."/>
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel Margin="0,12,0,0">
+                                <TextBlock Text="&#xE7BF;" Style="{StaticResource FeatureIcon}"/>
+                                <StackPanel>
+                                    <TextBlock Text="Game log and gem packs" Style="{StaticResource Heading}"/>
+                                    <TextBlock Style="{StaticResource Note}" Text="Browse activity by day or filter by date range, category or keyword. Preview gem pack sizes and prices in the shop. Payments are disabled."/>
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel Margin="0,12,0,0">
+                                <TextBlock Text="&#xE734;" Style="{StaticResource FeatureIcon}"/>
+                                <StackPanel>
+                                    <TextBlock Text="Contests in Player Club" Style="{StaticResource Heading}"/>
+                                    <TextBlock Style="{StaticResource Note}" Text="On updated servers, enter up to five cards after the tutorial. The game and Club share vote energy. Each vote costs one unit. Skipping is free."/>
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel Margin="0,12,0,0">
+                                <TextBlock Text="&#xE774;" Style="{StaticResource FeatureIcon}"/>
+                                <StackPanel>
+                                    <TextBlock Text="New online accounts" Style="{StaticResource Heading}"/>
+                                    <TextBlock Style="{StaticResource Note}" Text="On updated servers, start with eight basic outfits, a pose, a background and an accessory. Create your first photo card in the tutorial. Existing collections stay intact."/>
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
+                        <StackPanel x:Name="OlderReleases" Visibility="Collapsed">
                         <DockPanel>
                             <TextBlock Text="v1.0.5" Style="{StaticResource Version}" Foreground="{DynamicResource UiAccent}"/>
                             <StackPanel>
@@ -61,7 +123,7 @@
                         </DockPanel>
                         <Border Height="1" Margin="0,14" Background="{DynamicResource UiBorder}"/>
                         <DockPanel>
-                            <TextBlock Text="v1.0.4" Style="{StaticResource Version}" Foreground="{DynamicResource UiAccent}"/>
+                            <TextBlock Text="v1.0.4" Style="{StaticResource Version}"/>
                             <StackPanel>
                                 <TextBlock Text="Faster first launch" Style="{StaticResource Heading}"/>
                                 <TextBlock Style="{StaticResource Note}" Text="English menus and dialogue now come ready to install. In testing, the first offline launch took 57.7% less time with downloads complete."/>
@@ -92,19 +154,18 @@
                                 <TextBlock Style="{StaticResource Note}" Text="Play in English with desktop controls, keep a separate offline profile or go online to visit the Player Club, shop and trade."/>
                             </StackPanel>
                         </DockPanel>
-                    </StackPanel>
-                </Border>
-                <TextBlock Text="Credits" Style="{StaticResource Heading}" FontSize="20" Margin="0,16,0,10"/>
-                <Border Style="{StaticResource UiPanelBorder}" Padding="19,15">
-                    <StackPanel>
-                        <TextBlock Text="Made by Capoeira do code" Style="{StaticResource Credit}" Margin="0"
-                                   Foreground="{DynamicResource UiAccent}"/>
-                        <TextBlock Text="Project direction and creative decisions" Style="{StaticResource Note}"/>
-                        <TextBlock Text="aza · @azadonut on Discord" Style="{StaticResource Credit}"/>
-                        <TextBlock Text="Provided the English APK" Style="{StaticResource Note}"/>
-                        <TextBlock Text="ChatGPT (OpenAI)" Style="{StaticResource Credit}"/>
-                        <TextBlock Text="Technical development and testing" Style="{StaticResource Note}"/>
-                    </StackPanel>
+                        </StackPanel>
+                        <StackPanel x:Name="CreditsSection" Visibility="Collapsed">
+                            <TextBlock Text="To Love Ru · Gravure Chance" Style="{StaticResource Heading}" FontSize="19"/>
+                            <Border Height="1" Margin="0,18" Background="{DynamicResource UiBorder}"/>
+                            <TextBlock Text="Made by Capoeira do code" Style="{StaticResource Heading}" Foreground="{DynamicResource UiAccent}"/>
+                            <TextBlock Text="Project direction and creative decisions" Style="{StaticResource Note}"/>
+                            <TextBlock Text="aza · @azadonut on Discord" Style="{StaticResource Heading}" Margin="0,22,0,0"/>
+                            <TextBlock Text="Provided the English APK" Style="{StaticResource Note}"/>
+                            <TextBlock Text="ChatGPT (OpenAI)" Style="{StaticResource Heading}" Margin="0,22,0,0"/>
+                            <TextBlock Text="Technical development and testing" Style="{StaticResource Note}"/>
+                        </StackPanel>
+                    </Grid>
                 </Border>
             </StackPanel>
         </ScrollViewer>

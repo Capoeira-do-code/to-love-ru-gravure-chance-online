@@ -407,8 +407,16 @@ class PlayerClub:
             person_data.update(portraits[client])
             return person_data
 
+        import club_contests
+        if op in club_contests.OPS or (op == "media" and "contest" in args):
+            return club_contests.handle(self, db, op, args, entries, viewer, relation)
         if op in community.FEED_OPS:
-            return community.feed(self, db, op, args, viewer, accounts, relation, person)
+            owner = None
+            if op == "feed" and "code" in args:
+                owner = codes.get(_number(args["code"]))
+                if owner is None:
+                    raise AccountError("Player unavailable.")
+            return community.feed(self, db, op, args, viewer, accounts, relation, person, owner=owner)
         if op == "media" and "group" in args:
             return community.group_media(db, _number(args["group"]), viewer, args)
         import club_trade

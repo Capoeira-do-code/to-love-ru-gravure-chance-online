@@ -25,6 +25,7 @@
     [switch]$DisableTicketExchange,
     [switch]$DisableSsrGacha,
     [switch]$AnimateHomeCharacter,
+    [switch]$OfflineFreeShotCamera,
     [switch]$BaseSuit,
     [ValidatePattern('\A(?:all|none|[0-9]{7}(?:,[0-9]{7})*)\z')][string]$SeasonalEvents = 'all',
     [switch]$IncludeTrainingEvents,
@@ -175,6 +176,9 @@ if (($DisablePurchases -or $DisableItemShop -or $DisableFriendGacha -or $Disable
 }
 if ($AnimateHomeCharacter -and $modeCount -gt 0 -and -not $ClientOnly) {
     throw 'AnimateHomeCharacter requires a game client.'
+}
+if ($OfflineFreeShotCamera -and (-not $Offline -or $StopClient -or $OfflineProfileAction)) {
+    throw 'OfflineFreeShotCamera requires an Offline launch.'
 }
 if ($PSBoundParameters.ContainsKey('SeasonalEvents') -and
     ($Offline -or ($modeCount -gt 0 -and -not $ServerOnly))) {
@@ -813,6 +817,16 @@ try {
         if (-not $offlinePrepared) {
             & $python @gameplayArgs
             if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the offline gameplay fixes.' }
+        }
+        if ($OfflineFreeShotCamera) {
+            # The optional camera builds on the verified cache even on first use.
+            $shotArgs = @('-B', (Join-Path $project 'tools\offline_shot_camera.py'), '--state-root', $state)
+            if ($English) { $shotArgs += '--english' }
+            if ($AnimateHomeCharacter) { $shotArgs += '--animate-home' }
+            if ($IncludeTrainingEvents) { $shotArgs += '--include-training-events' }
+            & $python @shotArgs
+            if ($LASTEXITCODE -ne 0) { throw 'Could not prepare continuous Offline Shot rotation.' }
+            $deviceArgs.OfflineFreeShotCamera = $true
         }
         $deviceArgs.FixOfflineTutorial = $true
         $deviceArgs.ProgressPython = $python

@@ -72,6 +72,9 @@ internal static class ClientUpdates
     private static readonly object checkLock = new object();
     private static Task<CheckResult> activeCheck;
     private static bool forwarded;
+    // The launcher polls this from its existing UI timer while the package downloads.
+    private static volatile string availableVersion;
+    internal static string AvailableVersion { get { return availableVersion; } }
 
     internal static string CurrentVersion { get { return channel.version; } }
     internal static string ServerUrl { get { return channel.serverUrl; } }
@@ -371,6 +374,7 @@ internal static class ClientUpdates
             descriptor = data.ToArray();
         }
         var release = Verify(descriptor);
+        availableVersion = null;
         if (ParseVersion(release.version) <= ParseVersion(CurrentVersion))
             return new CheckResult("Version " + CurrentVersion + " is up to date.");
         var cache = Directory.CreateDirectory(Path.Combine(installation, Cache)).FullName;
@@ -378,10 +382,11 @@ internal static class ClientUpdates
         var target = Path.Combine(cache, release.version);
         if (File.Exists(target + ".hold"))
             return new CheckResult("Version " + release.version + " is on hold. Use Rollback-Client.ps1 -Restore to enable it.");
+        availableVersion = release.version;
         if (Directory.Exists(target))
         {
             CheckInstalled(target, release.version);
-            return new CheckResult("Version " + release.version + " is already downloaded and verified. Restart the launcher to use it.", release.version);
+            return new CheckResult("Version " + release.version + " is already verified. Select Restart & update on Home.", release.version);
         }
         var temporary = Path.Combine(cache, ".download-" + Guid.NewGuid().ToString("N"));
         using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
@@ -389,8 +394,31 @@ internal static class ClientUpdates
         {
             download(Archive, stream, release.size);
             var version = Stage(installation, descriptor, stream);
-            return new CheckResult("Version " + version + " is ready. Restart the launcher to use it.", version);
+            return new CheckResult("Version " + version + " is ready. Select Restart & update on Home.", version);
         }
+    }
+
+    internal static ProcessStartInfo PrepareRestart(string installation, string version, string[] args)
+    {
+        var target = ParseVersion(version);
+        if (!Enabled || target == null || target <= ParseVersion(CurrentVersion))
+            throw new InvalidOperationException("No newer client is ready.");
+        var cache = Path.Combine(installation, Cache);
+        Regular(cache);
+        var directory = Path.Combine(cache, version);
+        if (File.Exists(directory + ".hold"))
+            throw new InvalidOperationException("This update is on hold.");
+        CheckInstalled(directory, version);
+        // Go through the installed launcher so that normal verification, fallback
+        // and rollback still apply, even when running from a version directory.
+        var path = Path.Combine(installation, "To Love Ru.exe");
+        if (!File.Exists(path)) throw new FileNotFoundException("The installed launcher is missing.");
+        var start = new ProcessStartInfo(path, string.Join(" ", args.Select(Launcher.Quote)))
+        {
+            WorkingDirectory = installation, UseShellExecute = false
+        };
+        start.EnvironmentVariables.Remove("TLR_CLIENT_RECOVERED");
+        return start;
     }
 
     internal static bool TryForward(string[] args)

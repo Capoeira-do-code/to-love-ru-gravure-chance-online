@@ -21,6 +21,7 @@ internal sealed class LauncherSettings
     public int GameVolume { get; set; }
     public bool BaseSuit { get; set; }
     public bool SkipTutorial { get; set; }
+    public bool OfflineFreeShotCamera { get; set; }
     public bool SkipGameplay { get; set; }
     public bool UnlockQuests { get; set; }
     public bool Notifications { get; set; }
@@ -226,8 +227,34 @@ internal sealed class LauncherSettings
             dialog = (Window)XamlReader.Load(stream);
         Display.Fit(dialog);
         dialog.Owner = owner;
-        ((TextBlock)dialog.FindName("InstalledVersion")).Text = "Installed  v" + ClientUpdates.CurrentVersion;
+        ConfigureReleaseNotes(dialog);
         dialog.ShowDialog();
+    }
+
+    internal static void ConfigureReleaseNotes(Window dialog)
+    {
+        ((TextBlock)dialog.FindName("InstalledVersion")).Text = "Installed  v" + ClientUpdates.CurrentVersion;
+        var older = (Button)dialog.FindName("OlderNotes");
+        var credits = (Button)dialog.FindName("Credits");
+        var back = (Button)dialog.FindName("BackToLatest");
+        var latest = (FrameworkElement)dialog.FindName("LatestRelease");
+        var archive = (FrameworkElement)dialog.FindName("OlderReleases");
+        var contributors = (FrameworkElement)dialog.FindName("CreditsSection");
+        var returnFocus = older;
+        Action<FrameworkElement, string> showPage = (page, heading) =>
+        {
+            dialog.Title = "To Love Ru · " + heading;
+            ((TextBlock)dialog.FindName("NotesTitle")).Text = heading;
+            foreach (var section in new[] { latest, archive, contributors })
+                section.Visibility = section == page ? Visibility.Visible : Visibility.Collapsed;
+            older.Visibility = credits.Visibility = latest.Visibility;
+            back.Visibility = page == latest ? Visibility.Collapsed : Visibility.Visible;
+            ((ScrollViewer)dialog.FindName("NotesScroll")).ScrollToTop();
+            (page == latest ? returnFocus : back).Focus();
+        };
+        older.Click += delegate { returnFocus = older; showPage(archive, "Older release notes"); };
+        credits.Click += delegate { returnFocus = credits; showPage(contributors, "Credits"); };
+        back.Click += delegate { showPage(latest, "Release notes"); };
     }
 
     public static LauncherSettings Edit(Window owner, LauncherSettings current, Action<LauncherSettings> save,
@@ -300,10 +327,12 @@ internal sealed class LauncherSettings
         animateHome.IsChecked = current.AnimateHomeCharacter;
         ((CheckBox)dialog.FindName("IncludeTrainingEvents")).IsChecked = current.IncludeTrainingEvents;
         var skipTutorial = (CheckBox)dialog.FindName("SkipTutorial");
+        var shotCamera = (CheckBox)dialog.FindName("OfflineFreeShotCamera");
         var skipGameplay = (CheckBox)dialog.FindName("SkipGameplay");
         var unlock = (CheckBox)dialog.FindName("UnlockQuests");
         var notifications = (CheckBox)dialog.FindName("Notifications");
         skipTutorial.IsChecked = current.SkipTutorial;
+        shotCamera.IsChecked = current.OfflineFreeShotCamera;
         skipGameplay.IsChecked = current.SkipGameplay;
         unlock.IsChecked = current.UnlockQuests;
         notifications.IsChecked = current.Notifications;
@@ -364,6 +393,7 @@ internal sealed class LauncherSettings
             GameVolume = current.GameVolume,
             BaseSuit = current.BaseSuit,
             SkipTutorial = skipTutorial.IsChecked == true,
+            OfflineFreeShotCamera = shotCamera.IsChecked == true,
             SkipGameplay = skipGameplay.IsChecked == true,
             UnlockQuests = unlock.IsChecked == true,
             Notifications = notifications.IsChecked == true,

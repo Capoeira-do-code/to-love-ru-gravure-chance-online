@@ -76,6 +76,12 @@ $transport = [Func[string,Threading.Tasks.Task[string]]]{
     $requests.Add($command.op)
     $result = switch ($command.op) {
         'welcome' { '{"me":{"code":100000000,"name":"Cloud","level":44},"online":1,"players":2,"wallet":{"coins":1200,"gems":10,"points":400}}' }
+        'feed' {
+            if ($command.params.code -ne 100000000) { throw 'Profile needs the owner filter.' }
+            '{"events":[],"more":false}'
+        }
+        'contests' { '{"title":"Test contest","active":true,"season":102,"now":1700000000,"maxEnergy":10,"energy":4,"pair":[],"count":0,"entered":0,"wins":0}' }
+        'gems' { '{"enabled":true,"limit":2,"remaining":1,"period":"day","reset":1760000000,"pack_currency":"EUR","gem_packs":[{"gems":32,"cents":499}]}' }
         'profile' { '{"mine":true,"person":{"code":100000000,"name":"Cloud","online":true},"progress":{"name":"Cloud","level":44},"page":{"theme":"mint","bio":"Hello","stickers":[],"privacy":{"gallery":"private"}},"characters":[{"id":1,"name":"Player"}],"inventory":[],"equipment":[],"gallery":[],"photos":[{"id":73,"event":71,"caption":"Garden","created":1760000000,"likes":0,"liked":false,"count":0}],"cards":[],"gifts":[],"missions":[],"history":[],"teams":[]}' }
         'media' { '{"data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}' }
         'photo' {
@@ -148,11 +154,15 @@ try {
             }
             Wait-Ui { (Invoke-Page "!!document.querySelector('.hero')") -eq 'true' } "$mode player profile"
             Wait-Ui { (Invoke-Page 'document.querySelector("#brand img")?.naturalWidth > 0') -eq 'true' } 'embedded logo'
+            if ($mode -eq 'online') {
+                Wait-Ui { (Invoke-Page "!!document.querySelector('.profile-feed .profile-blank')") -eq 'true' } 'profile feed'
+                $null=Invoke-Page 'document.querySelector("[data-tab=characters]").click()'
+            }
             Wait-Ui { (Invoke-Page "!!document.querySelector('.tile')") -eq 'true' } "$mode characters"
             Assert-Page 'return !document.querySelector("#account").innerText.includes("undefined") && document.querySelector("#account").innerText.includes("Lv.")' 'level'
             $null=Invoke-Page 'window.visit = id=>document.querySelector("nav [data-tab="+id+"]").click();window.press = title=>[...document.querySelectorAll("button")].find(el=>el.textContent.trim()===title).click()'
             if ($mode -eq 'offline') {
-                Assert-Page 'return !document.querySelector("nav [data-tab=chat]") && !document.querySelector("nav [data-tab=shop]")' 'isolation'
+                Assert-Page 'return !document.querySelector("nav [data-tab=chat],nav [data-tab=shop],nav [data-tab=contests],.profile-feed")' 'isolation'
                 if ($OfflineFixture) {
                     Wait-Ui { (Invoke-Page 'document.querySelectorAll(".tile img").length>0') -eq 'true' } 'character icons'
                     Save-Preview 'offline'
@@ -175,6 +185,14 @@ try {
                 Wait-Ui { (Invoke-Page 'document.body.classList.contains("studio")') -eq 'false' } 'Sakura theme'
                 $null=Invoke-Page 'document.querySelector("#appearance").click()'
                 Wait-Ui { (Invoke-Page 'document.body.classList.contains("studio")') -eq 'true' } 'Studio theme'
+                $null=Invoke-Page 'press("Edit profile");press("Add note");document.querySelector("#modal textarea").value="My note";press("Pin note")'
+                Assert-Page 'return document.querySelector(".board-stage .banner .pinboard .note").innerText==="My note"' 'cover pins'
+                $null=Invoke-Page 'document.querySelector("[aria-label=\"Undo pinboard change\"]").click()'
+                Assert-Page 'return !document.querySelector(".piece.note")' 'undo pin'
+                $null=Invoke-Page 'press("Cancel")'
+                Wait-Ui { (Invoke-Page '!!document.querySelector(".profile-feed")') -eq 'true' } 'discard edits'
+                $null=Invoke-Page 'visit("contests")'
+                Wait-Ui { (Invoke-Page 'document.querySelector(".ct-energy strong")?.textContent==="4 / 10"') -eq 'true' } 'contest vote energy'
                 $null=$shopType.GetMethod("ShowGallery",$flags).Invoke($view,$null)
                 Wait-Ui { (Invoke-Page 'document.querySelector("main").innerText.includes("In-game photos save automatically.")') -eq 'true' } 'game gallery'
                 Assert-Page 'return !document.querySelector("input[type=file]") && !document.querySelector("dialog").open' 'automatic gallery without uploads'
@@ -200,9 +218,17 @@ try {
                 Wait-Ui { (Invoke-Page '!document.querySelector("dialog").open') -eq 'true' } 'receipt closed'
                 $null=Invoke-Page 'press("Purchase history")'
                 Wait-Ui { (Invoke-Page 'document.querySelector(".log-entry")?.innerText.includes("900")') -eq 'true' } 'purchase history'
+                $null=Invoke-Page 'press("Gem Shop")'
+                Wait-Ui { (Invoke-Page '!!document.querySelector(".gem-pack")') -eq 'true' } 'gem pack previews'
+                $null=Invoke-Page 'document.querySelector(".gem-pack").click()'
+                Assert-Page 'return document.querySelector("dialog[open]").innerText.includes("never will")' 'pack notice'
+                $null=Invoke-Page 'press("Got it")'
+                if ($requests.Contains('claim')) { throw 'Display packs cannot grant gems.' }
                 $null=Invoke-Page 'visit("activity")'
                 Wait-Ui { (Invoke-Page 'document.querySelector(".log-entry")?.innerText.includes("Stage 2")') -eq 'true' } 'game log'
                 Assert-Page 'return document.querySelector(".log-tabs button.on")?.innerText==="All"' 'all activity selected'
+                $null=Invoke-Page 'press("Dates")'
+                Assert-Page 'return document.querySelector(".journal-day .log-date") && !document.querySelector(".log-dates").hidden' 'journal filters'
             }
         } catch {
             if ($web.CoreWebView2) { Write-Output (Invoke-Page 'document.body.innerText.slice(0,400)') }

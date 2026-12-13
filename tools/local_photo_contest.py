@@ -201,7 +201,10 @@ def shared_practice_photos(accounts, starter_cards, effective_cards, *, season=N
                     or any(type(value) not in (int, float) or not -1e8 < value < 1e8 or not isfinite(value)
                            for value in photo.values())):
                 continue
-            owner = path.stem if season is None else f"{season}:{path.stem}"
+            # A pre-created profile can have a storage filename different from
+            # its authenticated player ID. Match the voter used by LocalProfiles.
+            player = account.get("guest_slot") or account.get("client_id", path.stem)
+            owner = player if season is None else f"{season}:{player}"
             yield submission, owner, int(frame), photo
 
 

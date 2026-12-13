@@ -373,7 +373,7 @@ class LocalProfiles:
         self.photo_practice = (LocalPhotoPractice(state_dir, english=photo_practice_locale == "en")
                                if photo_contest and photo_practice_locale is not None else None)
         self.timed_contest = LocalPhotoPractice(state_dir, english=friend_gacha_locale == "en") if photo_contest else None
-        self.preserve_guided_tutorial = preserve_guided_tutorial or self.store.progressive_start
+        self.preserve_guided_tutorial = preserve_guided_tutorial
         self.capacity_shop = capacity_shop
         self.shop_policy = shop_policy
         self.custom_gachas = None
@@ -1044,7 +1044,7 @@ class LocalProfiles:
         return self.store.advance_tutorial(user_id, inferred)
 
     def _uses_guided_tutorial(self, profile: Mapping[str, object]) -> bool:
-        return self.preserve_guided_tutorial and profile.get(GUIDED_TUTORIAL) is True
+        return (self.preserve_guided_tutorial or progressive_inventory(profile)) and profile.get(GUIDED_TUTORIAL) is True
 
     def _guided_tutorial_count(self, user_id: str, profile: dict) -> int:
         count = profile["tutorial_count"]
@@ -1132,8 +1132,8 @@ class LocalProfiles:
             self.store.register(
                 user_id.lower(), key, name or "Local Guest",
                 guided_start=self.quests is not None and bool(self.starter_cards),
-                preserve_guided_tutorial=self.preserve_guided_tutorial,
-                ranked_start=self.ranks is not None, starter_affinity=self.affinity is not None,
+                preserve_guided_tutorial=True,
+                ranked_start=self.ranks is not None,
                 initial_capacities=STARTING_CAPACITIES if self.capacity_shop else None,
                 guest_slot=self.guest_slot,
             )
