@@ -1,32 +1,93 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Offline profile" Width="870" Height="724" MinWidth="740" MinHeight="525"
+        Title="Offline profile" Width="1110" Height="806" MinWidth="692" MinHeight="498"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" FontSize="13"
-        Background="{DynamicResource UiBackground}" Foreground="{DynamicResource UiText}" UseLayoutRounding="True">
+        Background="{DynamicResource UiBackground}" Foreground="{DynamicResource UiText}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
     <Window.Resources>
         <Style TargetType="TextBox" BasedOn="{StaticResource UiTextBox}"/>
-        <Style x:Key="Small" TargetType="Button" BasedOn="{StaticResource IconButton}">
-            <Setter Property="MinHeight" Value="34" />
-            <Setter Property="Width" Value="34" />
-            <Setter Property="Height" Value="34" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Margin" Value="4,0" />
+        <Style x:Key="Small" TargetType="Button" BasedOn="{StaticResource UiIconButton}">
+            <Setter Property="MinWidth" Value="30"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style x:Key="Shortcut" TargetType="Button" BasedOn="{StaticResource UiButton}">
+            <Setter Property="Template" Value="{StaticResource ActionSurface}"/>
+            <Setter Property="Width" Value="114"/>
+            <Setter Property="Height" Value="68"/>
+            <Setter Property="Margin" Value="6,0,0,0"/>
+            <Setter Property="Padding" Value="2"/>
+            <Setter Property="BorderBrush" Value="#75FFFFFF"/>
+            <Setter Property="Background" Value="#CC171932"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}"
+                                       FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="20"
+                                       HorizontalAlignment="Center" Margin="0,0,0,6"/>
+                            <AccessText Text="{Binding}" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="HeadingIcon" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource UiAccent}"/>
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+        </Style>
+        <Style x:Key="ToolAction" TargetType="Button" BasedOn="{StaticResource UiButton}">
+            <Setter Property="Template" Value="{StaticResource ActionSurface}"/>
+            <Setter Property="Background" Value="{DynamicResource UiPanel}"/>
+            <Setter Property="Padding" Value="13,5"/>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiSecondary}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="StageChoice" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="MaxDropDownHeight" Value="310"/>
+            <Setter Property="TextSearch.TextPath" Value="Label"/>
+            <Setter Property="SelectedValuePath" Value="id"/>
+            <Setter Property="ToolTip" Value="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="ItemTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" MaxWidth="440"/>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="ListBoxItem">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Foreground" Value="{DynamicResource UiText}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiText}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Row" Background="{DynamicResource UiPanel}" BorderBrush="{DynamicResource UiSoft}" BorderThickness="0,0,0,1" Padding="12,10">
-                            <ContentPresenter />
+                        <Border x:Name="Row" Background="{DynamicResource UiPanel}" BorderBrush="{DynamicResource UiSoft}"
+                                BorderThickness="0,0,0,1" Padding="16,9,8,10">
+                            <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource UiHover}" />
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource UiHover}"/>
                             </Trigger>
+                            <DataTrigger Binding="{Binding Changed}" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource UiTint}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Amount}" Value="-1">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource UiDangerFill}"/>
+                            </DataTrigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource UiAccent}" />
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource UiAccent}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -36,125 +97,272 @@
     </Window.Resources>
     <Grid>
       <DockPanel x:Name="Editor">
-        <DockPanel DockPanel.Dock="Top" Margin="24,18,24,0">
-            <Button x:Name="Reload" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE72C;"
-                    AutomationProperties.Name="Reload offline profile" ToolTip="Reload profile" />
-            <Button x:Name="UnlockAll" DockPanel.Dock="Right" VerticalAlignment="Center" IsEnabled="False"
-                    Margin="0,0,10,0" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Unlock all offline content">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="UnlockIcon" FontFamily="Segoe MDL2 Assets" Text="&#xE785;"
-                               Foreground="{DynamicResource UiSecondary}" VerticalAlignment="Center" Margin="0,0,9,0" />
-                    <AccessText x:Name="UnlockLabel" Text="_Unlock all" />
+        <Grid x:Name="Header" DockPanel.Dock="Top" Background="#171934" Height="118">
+            <Rectangle>
+                <Rectangle.Fill>
+                    <ImageBrush x:Name="Cover" Stretch="UniformToFill" AlignmentY="Center"/>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle>
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#F01B1736" Offset="0"/>
+                        <GradientStop Color="#B52A2149" Offset=".32"/>
+                        <GradientStop Color="#362A183F" Offset=".64"/>
+                        <GradientStop Color="#840A1226" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <DockPanel x:Name="HeaderContent" Margin="24,0" VerticalAlignment="Center">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="Collection" Style="{StaticResource Shortcut}" Tag="&#xE716;" Content="Player _Club"
+                            Foreground="#201B3A" Background="White" BorderBrush="White"
+                            ToolTip="Open your local Player Club profile" Visibility="Collapsed"/>
+                    <StackPanel x:Name="Library" Visibility="Collapsed" Orientation="Horizontal">
+                        <Button x:Name="ReadStory" Style="{StaticResource Shortcut}" Tag="&#xE8F1;" Content="Read s_tory"
+                                ToolTip="Read an episode in a separate window without changing your progress"/>
+                        <Button x:Name="PhotoMode" Style="{StaticResource Shortcut}" Tag="&#xE722;" Content="3D _photo mode"
+                                ToolTip="Open a resizable 3D preview with an optional scene editor"/>
+                        <Button x:Name="MyPhotos" Style="{StaticResource Shortcut}" Tag="&#xE8B9;" Content="Photo cards"
+                                ToolTip="View your saved offline photo cards"/>
+                        <Button x:Name="Advanced" Style="{StaticResource Shortcut}" Tag="&#xE9E9;" Content="_Advanced"
+                                Background="{DynamicResource UiAccent}" BorderBrush="#A8FFFFFF" Foreground="{DynamicResource UiOnAccent}"
+                                ToolTip="Configure the offline Coin Shop, Gacha, events and contests"
+                                AutomationProperties.Name="Advanced offline settings"/>
+                    </StackPanel>
                 </StackPanel>
-            </Button>
-            <Button x:Name="Collection" DockPanel.Dock="Right" VerticalAlignment="Center"
-                    Margin="0,0,10,0" ToolTip="View your saved offline cards, characters and photos"
-                    Content="_Collection" Visibility="Collapsed"/>
-            <StackPanel>
-                <TextBlock Text="Offline profile" FontSize="27" FontWeight="SemiBold" />
-                <TextBlock x:Name="Origin" Style="{StaticResource Detail}" FontSize="13" Text="Reading the offline profile…" Margin="0,3,14,0" />
-            </StackPanel>
-        </DockPanel>
-        <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource UiBorder}" Background="{DynamicResource UiSide}" Padding="24,14">
+                <Grid x:Name="Portrait" Width="68" Height="68" Margin="0,0,12,0" VerticalAlignment="Center">
+                    <Ellipse Fill="#655993"/>
+                    <TextBlock x:Name="PortraitPlaceholder" Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" Foreground="White" FontSize="25"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Ellipse Stroke="White" StrokeThickness="2">
+                        <Ellipse.Fill>
+                            <ImageBrush x:Name="PlayerImage" Stretch="UniformToFill"/>
+                        </Ellipse.Fill>
+                    </Ellipse>
+                </Grid>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,6,0">
+                    <TextBlock Text="OFFLINE PROFILE" FontSize="11" FontWeight="Bold" Foreground="#E0D8FF"/>
+                    <TextBlock x:Name="PlayerName" Text="Local player" Foreground="White" FontSize="25"
+                               FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    <StackPanel x:Name="PlayTime" Orientation="Horizontal" Visibility="Collapsed" Margin="0,4,0,0">
+                        <TextBlock Text="&#xE823;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="#E0D8FF" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="Played" FontSize="12" Foreground="#F6F5FF" Margin="6,0,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+            </DockPanel>
+        </Grid>
+        <Border x:Name="Footer" DockPanel.Dock="Bottom" Background="{DynamicResource UiSide}" Padding="22,13"
+                BorderBrush="{DynamicResource UiBorder}" BorderThickness="0,1,0,0">
           <DockPanel>
-            <Button x:Name="Restart" DockPanel.Dock="Right" Visibility="Collapsed" IsEnabled="False"
-                    Content="Save &amp; restart" Margin="10,0,0,0" ToolTip="Save, close this offline session and launch it again" />
-            <Button x:Name="Save" DockPanel.Dock="Right" IsEnabled="False" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0">
+            <Button x:Name="Restart" DockPanel.Dock="Right" Visibility="Collapsed" IsEnabled="False" Style="{StaticResource ToolAction}"
+                    Content="Save &amp; restart" Margin="10,0,0,0" ToolTip="Save, close this offline session and launch it again"/>
+            <Button x:Name="Save" DockPanel.Dock="Right" IsEnabled="False" Style="{StaticResource UiPrimaryButton}"
+                    Template="{StaticResource ActionSurface}" Margin="8,0,0,0" MinHeight="38" ToolTip="Save changes (Ctrl+S)">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE74E;" VerticalAlignment="Center" Margin="0,0,9,0"/>
-                    <AccessText Text="_Save changes" />
+                    <AccessText Text="_Save changes"/>
                 </StackPanel>
             </Button>
-            <Button x:Name="Close" Style="{StaticResource UiQuietButton}" DockPanel.Dock="Right" Content="Close" />
-            <TextBlock x:Name="Status" Style="{StaticResource Status}" Margin="0,0,12,0" FontSize="13" />
+            <Button x:Name="Close" Style="{StaticResource UiQuietButton}" DockPanel.Dock="Right" Content="Close"/>
+            <TextBlock x:Name="StateIcon" Text="&#xE946;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                       Foreground="{DynamicResource UiAccent}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <TextBlock x:Name="Status" Style="{StaticResource Status}" Margin="0,0,10,0" MaxHeight="70"
+                       AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis"
+                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
           </DockPanel>
         </Border>
-        <Grid x:Name="Body" IsEnabled="False" Margin="24,18,24,22">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <Border Style="{StaticResource UiPanelBorder}" Padding="20,16">
-                <StackPanel>
-                    <DockPanel Margin="0,0,0,10">
-                        <TextBlock Text="Progress" Style="{StaticResource SectionHeading}" />
-                        <TextBlock x:Name="StageInfo" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                   Foreground="{DynamicResource UiAccent}" TextTrimming="CharacterEllipsis" Margin="12,0,0,0"/>
-                    </DockPanel>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" /><ColumnDefinition Width="1.1*" />
-                            <ColumnDefinition Width="123" /><ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,0,12,0">
-                            <TextBlock Text="Open story" Margin="0,0,0,6" Foreground="{DynamicResource UiMuted}" />
-                            <ComboBox x:Name="Stage" Height="36" VerticalContentAlignment="Center" MaxDropDownHeight="320"
-                                      TextSearch.TextPath="Label" DisplayMemberPath="Label" SelectedValuePath="id" AutomationProperties.Name="Advance story to stage" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="0,0,12,0">
-                            <TextBlock Text="Skip through battle" Margin="0,0,0,6" Foreground="{DynamicResource UiMuted}" />
-                            <DockPanel>
-                                <Button x:Name="NextLevel" DockPanel.Dock="Right" Style="{StaticResource Small}" Content="&#xE893;"
-                                        Margin="6,0,0,0" AutomationProperties.Name="Select next battle" ToolTip="Select the first uncleared battle in your last save" />
-                                <ComboBox x:Name="Level" Height="36" VerticalContentAlignment="Center" MaxDropDownHeight="320"
-                                          TextSearch.TextPath="Label" DisplayMemberPath="Label" SelectedValuePath="id" AutomationProperties.Name="Clear through battle" />
-                            </DockPanel>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="Coins" Margin="0,0,0,6" Foreground="{DynamicResource UiSecondary}" />
-                            <TextBox x:Name="Coins" Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                     TextAlignment="Center" Height="36" MaxLength="10" AutomationProperties.Name="Coins" />
-                        </StackPanel>
-                        <Button x:Name="UndoStage" Grid.Column="3" Style="{StaticResource Small}" Content="&#xE7A7;" VerticalAlignment="Bottom"
-                                Margin="8,0,0,0" AutomationProperties.Name="Clear skip targets" ToolTip="Clear skip targets. Completed stages stay cleared." />
-                    </Grid>
+        <DockPanel x:Name="ProfileInfo" DockPanel.Dock="Top" Margin="20,14,20,0">
+            <Button x:Name="UnlockAll" DockPanel.Dock="Right" VerticalAlignment="Center" IsEnabled="False"
+                    Style="{StaticResource ToolAction}" ToolTipService.ShowOnDisabled="True"
+                    AutomationProperties.Name="Unlock all offline content">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="UnlockIcon" FontFamily="Segoe MDL2 Assets" Text="&#xE785;"
+                               Foreground="{DynamicResource UiAccent}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <AccessText x:Name="UnlockLabel" Text="_Unlock all"/>
                 </StackPanel>
-            </Border>
-            <DockPanel Grid.Row="1" Margin="0,14">
-                <TextBlock x:Name="Count" Text="Inventory" DockPanel.Dock="Left" VerticalAlignment="Center" Style="{StaticResource SectionHeading}" Margin="0,0,14,0" />
-                <CheckBox x:Name="Edited" Style="{StaticResource UiRightSwitch}" Content="Changes only" DockPanel.Dock="Right" Margin="12,0,0,0" />
-                <Grid>
-                    <TextBox x:Name="Search" Padding="36,4,8,4" AutomationProperties.Name="Search by item or ID" />
-                    <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource UiMuted}" IsHitTestVisible="False" />
-                    <TextBlock x:Name="Placeholder" Text="Search by item or ID" Margin="36,0,8,0" TextTrimming="CharacterEllipsis"
-                               Foreground="{DynamicResource UiMuted}" IsHitTestVisible="False" VerticalAlignment="Center" />
-                </Grid>
-            </DockPanel>
-            <Border Grid.Row="2" Style="{StaticResource UiPanelBorder}" Padding="6,1">
-              <Grid>
-                <ListBox x:Name="Inventory" Background="{DynamicResource UiPanel}" BorderThickness="0"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Offline items">
-                    <ListBox.Template>
-                        <ControlTemplate TargetType="ListBox">
-                            <ScrollViewer Focusable="False" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled">
-                                <ItemsPresenter/>
-                            </ScrollViewer>
-                        </ControlTemplate>
-                    </ListBox.Template>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
+            </Button>
+            <Button x:Name="Reload" DockPanel.Dock="Right" Style="{StaticResource UiQuietButton}" Margin="0,0,8,0"
+                    AutomationProperties.Name="Reload offline profile" ToolTip="Reload the latest offline save">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72C;" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <AccessText Text="_Reload"/>
+                </StackPanel>
+            </Button>
+            <StackPanel x:Name="SaveTransfer" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+                <Button x:Name="ExportSave" Style="{StaticResource ToolAction}" Margin="0,0,6,0"
+                        ToolTip="Save this offline game and Player Club together in one file">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE898;" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <AccessText Text="_Export save"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ImportSave" Style="{StaticResource ToolAction}"
+                        ToolTip="Restore a trusted offline save and back up your current game first">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE896;" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <AccessText Text="_Import save"/>
+                    </StackPanel>
+                </Button>
+                <Border Background="{DynamicResource UiBorder}" Width="1" Height="21" Margin="10,0"/>
+            </StackPanel>
+            <TextBlock x:Name="OriginIcon" Text="&#xE74E;" Style="{StaticResource HeadingIcon}"/>
+            <TextBlock x:Name="Origin" Style="{StaticResource Detail}" Text="Reading the offline profile…"
+                       VerticalAlignment="Center" Margin="0,0,10,0" MaxHeight="44" TextTrimming="CharacterEllipsis"
+                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </DockPanel>
+        <Grid x:Name="Body" IsEnabled="False" Margin="20,14,20,18">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="34*" MinWidth="248" MaxWidth="396"/>
+                <ColumnDefinition Width="66*"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="ProgressPanel" Style="{StaticResource UiPanelBorder}" Padding="0" Margin="0,0,16,0">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16,14,16,16">
+                        <DockPanel>
+                            <TextBlock x:Name="Percent" DockPanel.Dock="Right" Foreground="{DynamicResource UiAccent}"
+                                       FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Text="&#xE7C1;" Style="{StaticResource HeadingIcon}"/>
+                            <TextBlock Text="Progress" Style="{StaticResource SectionHeading}" FontSize="18" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock x:Name="StageInfo" Text="Stages cleared" Foreground="{DynamicResource UiSecondary}" Margin="0,3,0,9"/>
+                        <ProgressBar x:Name="StageBar" Height="8" Foreground="{DynamicResource UiAccent}" Background="{DynamicResource UiSoft}"
+                                     AutomationProperties.Name="Stages cleared">
+                            <ProgressBar.Template>
+                                <ControlTemplate TargetType="ProgressBar">
+                                    <Grid>
+                                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="4"/>
+                                        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}"
+                                                CornerRadius="4" HorizontalAlignment="Left"/>
+                                    </Grid>
+                                </ControlTemplate>
+                            </ProgressBar.Template>
+                        </ProgressBar>
+                        <Border x:Name="Recent" Margin="0,14,0,0" Background="{DynamicResource UiTint}" Visibility="Collapsed"
+                                CornerRadius="{DynamicResource UiInnerRadius}" Padding="12,9">
                             <DockPanel>
-                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                                    <Button Content="&#xE738;" Tag="minus" Style="{StaticResource Small}" ToolTip="Remove one" AutomationProperties.Name="Remove one"/>
-                                    <TextBox Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="99" MaxLength="10"
-                                             TextAlignment="Center" AutomationProperties.Name="{Binding name}" />
-                                    <Button Content="&#xE710;" Tag="plus" Style="{StaticResource Small}" ToolTip="Add one" AutomationProperties.Name="Add one"/>
-                                    <Button Content="&#xE74D;" Tag="remove" Style="{StaticResource Small}" ToolTip="Remove all" AutomationProperties.Name="Remove all" Foreground="{DynamicResource UiDanger}"/>
-                                    <Button Content="&#xE7A7;" Tag="undo" Style="{StaticResource Small}" ToolTip="Undo change" AutomationProperties.Name="Undo change"
-                                            IsEnabled="{Binding Changed}" />
-                                </StackPanel>
-                                <Image Source="{Binding Icon}" Width="36" Height="36" Margin="0,0,14,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                                <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                                    <TextBlock Text="{Binding name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding Description}" Foreground="{DynamicResource UiMuted}" FontSize="12" />
+                                <TextBlock Style="{StaticResource HeadingIcon}" Text="&#xE81C;"/>
+                                <StackPanel>
+                                    <TextBlock Text="LAST PLAYED" Foreground="{DynamicResource UiAccent}" FontWeight="Bold" FontSize="10"/>
+                                    <TextBlock x:Name="LastStage" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
+                                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                                 </StackPanel>
                             </DockPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-                <TextBlock x:Name="Empty" Style="{StaticResource Detail}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="No matching items" Visibility="Collapsed"/>
-              </Grid>
+                        </Border>
+                        <Border Height="1" Background="{DynamicResource UiBorder}" Margin="0,16,0,10"/>
+                        <DockPanel Margin="0,0,0,7">
+                            <Button x:Name="UndoStage" DockPanel.Dock="Right" Style="{StaticResource Small}" Content="&#xE7A7;"
+                                    AutomationProperties.Name="Clear skip targets" ToolTip="Clear skip targets. Completed stages stay cleared."/>
+                            <TextBlock Text="Story &amp; battles" Style="{StaticResource SectionHeading}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock Text="Advance story" Style="{StaticResource FieldLabel}" Margin="0,0,0,6"/>
+                        <ComboBox x:Name="Stage" Style="{StaticResource StageChoice}" AutomationProperties.Name="Advance story to stage"/>
+                        <DockPanel Margin="0,7,0,3">
+                            <Button x:Name="NextLevel" DockPanel.Dock="Right" Style="{StaticResource UiQuietButton}"
+                                    Foreground="{DynamicResource UiAccent}" Padding="5,3" MinHeight="28" Background="{DynamicResource UiTint}"
+                                    AutomationProperties.Name="Select next battle" ToolTip="Select the first uncleared battle in your last save">
+                                <StackPanel Orientation="Horizontal">
+                                    <AccessText Text="_Next"/>
+                                    <TextBlock Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="11"/>
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Text="Clear through battle" Style="{StaticResource FieldLabel}"/>
+                        </DockPanel>
+                        <ComboBox x:Name="Level" Style="{StaticResource StageChoice}" AutomationProperties.Name="Clear through battle"/>
+                        <TextBlock Text="Skips are permanent and give no XP or battle rewards."
+                                   Style="{StaticResource Detail}" FontSize="12" LineHeight="17" Margin="0,9,0,0"/>
+                        <Border Margin="0,15,0,0" Background="{DynamicResource UiCoinFill}" Padding="9,9"
+                                CornerRadius="{DynamicResource UiInnerRadius}">
+                          <DockPanel>
+                            <TextBox x:Name="Coins" DockPanel.Dock="Right" Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     TextAlignment="Center" Width="102" Height="36" FontWeight="SemiBold" MaxLength="10"
+                                     AutomationProperties.Name="Coins" ToolTip="Edit the coin balance in your inventory"/>
+                            <Image Width="30" Height="30" Source="{Binding ElementName=Coins, Path=DataContext.Icon}"
+                                   RenderOptions.BitmapScalingMode="HighQuality" Margin="-3,0,5,0"/>
+                            <TextBlock Text="Coins" Style="{StaticResource FieldLabel}" Foreground="{DynamicResource UiCoin}"/>
+                          </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource UiPanelBorder}" Padding="0">
+              <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="16,17,16,14">
+                    <CheckBox x:Name="Edited" Style="{StaticResource UiRightSwitch}" Content="Changes only"
+                              DockPanel.Dock="Right" MinHeight="24" ToolTip="Show items with unsaved edits"/>
+                    <CheckBox x:Name="Owned" Style="{StaticResource UiRightSwitch}" Content="Owned" Margin="0,0,18,0"
+                              DockPanel.Dock="Right" MinHeight="24" ToolTip="Show items you own in the saved inventory"/>
+                    <TextBlock x:Name="InventoryIcon" Text="&#xE7B8;" Style="{StaticResource HeadingIcon}"/>
+                    <TextBlock Text="Inventory" Style="{StaticResource SectionHeading}" FontSize="18" VerticalAlignment="Center"/>
+                    <Border Background="{DynamicResource UiTint}" CornerRadius="5" Margin="10,0,0,0" Padding="8,3"
+                            HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <TextBlock x:Name="Count" Text="0" FontWeight="SemiBold" Foreground="{DynamicResource UiAccent}"/>
+                    </Border>
+                </DockPanel>
+                <Grid DockPanel.Dock="Top" Margin="16,0,16,14">
+                    <TextBox x:Name="Search" Padding="36,4,36,4" AutomationProperties.Name="Search by item or ID"
+                             ToolTip="Search by item name or ID (Ctrl+F)" MinHeight="39"/>
+                    <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" Margin="12,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource UiMuted}" IsHitTestVisible="False"/>
+                    <TextBlock x:Name="Placeholder" Text="Search by item name or ID" Margin="36,0,8,0" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource UiMuted}" IsHitTestVisible="False" VerticalAlignment="Center"/>
+                    <Border HorizontalAlignment="Right" Margin="0,0,10,0" Padding="6,2" CornerRadius="4" IsHitTestVisible="False"
+                            VerticalAlignment="Center" BorderBrush="{DynamicResource UiBorder}" BorderThickness="1"
+                            Visibility="{Binding Visibility, ElementName=Placeholder}">
+                        <TextBlock Text="Ctrl + F" FontSize="11" Foreground="{DynamicResource UiMuted}"/>
+                    </Border>
+                    <Button x:Name="ClearSearch" Style="{StaticResource Small}" Content="&#xE711;" HorizontalAlignment="Right"
+                            Visibility="Collapsed" Margin="0,0,3,0" ToolTip="Clear search" AutomationProperties.Name="Clear search"/>
+                </Grid>
+                <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource UiBorder}"/>
+                <Grid>
+                    <ListBox x:Name="Inventory" Background="{DynamicResource UiPanel}" BorderThickness="0" Margin="4,0,1,6"
+                             VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Offline items">
+                        <ListBox.Template>
+                            <ControlTemplate TargetType="ListBox">
+                                <ScrollViewer Focusable="False" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsPresenter/>
+                                </ScrollViewer>
+                            </ControlTemplate>
+                        </ListBox.Template>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                        <Border Background="{DynamicResource UiField}" CornerRadius="{DynamicResource UiInnerRadius}"
+                                                BorderThickness="1" BorderBrush="{DynamicResource UiBorder}" Margin="0,0,7,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Content="&#xE738;" Tag="minus" Style="{StaticResource Small}" IsEnabled="{Binding CanRemove}" ToolTip="Remove one" AutomationProperties.Name="Remove one"/>
+                                                <TextBox Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Width="86" Padding="3,0" MinHeight="34" MaxLength="10" Background="Transparent"
+                                                         BorderBrush="{DynamicResource UiSoft}" BorderThickness="1,0"
+                                                         TextAlignment="Center" AutomationProperties.Name="{Binding name}"
+                                                         ToolTip="Enter a quantity. Zero removes this item."/>
+                                                <Button Content="&#xE710;" Tag="plus" Style="{StaticResource Small}" IsEnabled="{Binding CanAdd}" ToolTip="Add one" AutomationProperties.Name="Add one"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Button Content="&#xE7A7;" Tag="undo" Style="{StaticResource Small}" ToolTip="Undo change" AutomationProperties.Name="Undo change"
+                                                IsEnabled="{Binding Changed}"/>
+                                        <Button Content="&#xE74D;" Tag="remove" Style="{StaticResource Small}" IsEnabled="{Binding CanRemove}" ToolTip="Remove all" AutomationProperties.Name="Remove all" Foreground="{DynamicResource UiDanger}"/>
+                                    </StackPanel>
+                                    <Image Source="{Binding Icon}" Width="38" Height="38" Margin="-3,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource UiMuted}" FontSize="12" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                        <TextBlock x:Name="EmptyMessage" Style="{StaticResource Detail}" Text="No matching items" TextAlignment="Center"/>
+                        <Button x:Name="ShowAll" Content="Show all items" Style="{StaticResource UiQuietButton}"
+                                Foreground="{DynamicResource UiAccent}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Grid>
+              </DockPanel>
             </Border>
         </Grid>
       </DockPanel>
@@ -165,19 +373,14 @@
                 <StackPanel>
                     <Border Background="{DynamicResource UiTint}" CornerRadius="{DynamicResource UiRadius}"
                             HorizontalAlignment="Left" Width="42" Height="42">
-                        <TextBlock Text="&#xE785;" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="{DynamicResource UiAccent}"
+                        <TextBlock x:Name="ConfirmIcon" Text="&#xE785;" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="{DynamicResource UiAccent}"
                                    VerticalAlignment="Center" HorizontalAlignment="Center"/>
                     </Border>
-                    <TextBlock Text="Unlock all offline content?" FontWeight="SemiBold" FontSize="22" Margin="0,12,0,14"/>
+                    <TextBlock x:Name="ConfirmHeading" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="22" Margin="0,12,0,14"/>
                     <TextBlock x:Name="UnlockDetails" Style="{StaticResource Detail}" LineHeight="20"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
                         <Button x:Name="CancelUnlock" Content="Cancel" IsDefault="True"/>
-                        <Button x:Name="ScheduleUnlock" Margin="10,0,0,0" Style="{StaticResource UiPrimaryButton}" AutomationProperties.Name="Schedule unlock">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <TextBlock Text="Schedule unlock"/>
-                            </StackPanel>
-                        </Button>
+                        <Button x:Name="ScheduleUnlock" Margin="10,0,0,0" Style="{StaticResource UiPrimaryButton}" Template="{StaticResource ActionSurface}"/>
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>

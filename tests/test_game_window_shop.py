@@ -66,6 +66,9 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         opening = self.packet()
         self.assertNotIn("balance", opening)
         token = opening["token"]
+        for command in ("switch", "infinite"):
+            await self.send(command, token, id=5, quantity=1)
+            self.assertEqual(self.packet()["action"], "error")
         await self.send("buy", token, id=5, quantity=1)
         self.assertEqual(self.packet()["action"], "error")
         self.profile.buy.assert_not_called()
@@ -136,6 +139,28 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         await self.send("buy", gems["token"], id=7002, quantity=1)
         self.assertEqual(self.packet()["action"], "error")
         self.profile.buy.assert_called_once()
+
+    async def test_offline_switch_preserves_shop_validation(self):
+        self.profile.shop_inventory.return_value = {1: 500, 7002: 3}
+        await self.game.menu_event(3456, "offline-items")
+        token = self.packet()["token"]
+        await self.send("infinite", token, id=5, quantity=1)
+        self.assertEqual(self.packet()["action"], "error")
+        await self.send("switch", token)
+        self.assertEqual(self.packet()["action"], "offline-shop")
+        for quantity in (True, None, 2, -1):
+            await self.send("infinite", token, id=5, quantity=quantity)
+            self.assertEqual(self.packet()["action"], "error")
+        self.profile.buy.assert_not_called()
+        self.profile.buy.return_value = {"id": 5, "infinite": True, "count": 999999999}
+        await self.send("infinite", token, id=5, quantity=1)
+        self.assertEqual(self.packet()["action"], "gems")
+        self.profile.buy.assert_called_once_with("test-adb", "emulator-5566", Path("isolated/offline-device"),
+                                                 5, 1, infinite=True)
+        await self.send("switch", token)
+        self.assertEqual(self.packet()["action"], "offline-items")
+        await self.send("buy", token, id=5, quantity=1)
+        self.assertEqual(self.packet()["action"], "error")
 
     async def test_pid_and_viewer_binding(self):
         await self.game.menu_event(6789, "offline-shop")

@@ -267,7 +267,7 @@ def _stage_libraries(root: Path, stock: bytes, english: bytes | None, *, preserv
     if preserve_retake_growth:
         from native_shop_entry import patch_shop_entry
 
-        root /= "shop-entry-v8" if item_shop_ui else "shop-entry-v7"
+        root /= "shop-entry-v8"
         stock = patch_shop_entry(stock, connected=item_shop_ui, english=False)
         if english is not None:
             english = patch_shop_entry(english, connected=item_shop_ui, english=True)

@@ -62,7 +62,9 @@ tools/native_item_shop_balance.py
 tools/native_item_shop_error.py
 tools/native_shop_entry.py
 tools/native_startup_draw.py
+tools/offline_activities.py
 tools/offline_collection.py
+tools/offline_library.py
 tools/offline_inventory.py
 tools/offline_launch_cache.py
 tools/offline_profile.py
@@ -71,6 +73,8 @@ tools/offline_shot_camera.py
 tools/player_club.css
 tools/player_club.html
 tools/player_club.js
+tools/player_club_3d.js
+tools/player_club_local.js
 tools/player_club.py
 tools/player_collection.py
 tools/player_portal.js

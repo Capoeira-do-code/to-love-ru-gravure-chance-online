@@ -11,17 +11,18 @@
   --bg:#101116; --panel:#191a22; --field:#111219; --hover:#24252f; --soft:#272833;
   --line:#30313d; --ink:#f6f6fa; --muted:#a4a6bb; --scroll:#68697a;
   --accent:#ffafc9; --on-accent:#331623; --gold:#ffd284; --good:#6bdfb9; --danger:#ff8d9a;
-  --radius:13px; --corner:8px;
+  --tint:#392532;
   color:var(--ink); background:var(--bg);
   font:13px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
   font-variant-numeric:tabular-nums;
+  --radius:4px; --corner:3px;
 }
 :root[data-theme=studio] {
   color-scheme:light;
   --bg:#f4f5f9; --panel:#fff; --field:#fafbfe; --hover:#f2f3f8; --soft:#eaebf2;
   --line:#dfe1ea; --ink:#1c2034; --muted:#63697e; --scroll:#969bb0;
   --accent:#5844cb; --on-accent:#fff; --gold:#9c5e05; --good:#087b60; --danger:#bd3048;
-  --radius:9px; --corner:6px;
+  --tint:#edeaff;
 }
 * { box-sizing:border-box; scrollbar-width:thin; scrollbar-color:var(--scroll) transparent }
 [hidden] { display:none !important }
@@ -58,13 +59,13 @@ select { padding:0 9px }
 #layout button[aria-pressed=true] { color:var(--ink); background:var(--soft) }
 #scroll { overflow:auto; overscroll-behavior:contain; min-height:0; flex:1; padding:2px }
 #results { font-size:12px; color:var(--muted); margin:0 0 8px }
-#grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(148px,1fr)); gap:14px }
+#grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(148px,1fr)); gap:11px }
 .tile {
-  position:relative; display:grid; grid-template-rows:82px auto auto 1fr; align-items:center;
-  gap:4px; padding:16px 10px 18px; border-radius:var(--radius);
-  background:radial-gradient(ellipse at 50% 25%,hsla(var(--hue),80%,63%,.11),transparent 46%),var(--panel);
+  position:relative; display:grid; grid-template-rows:68px auto auto 1fr; align-items:center;
+  gap:2px; padding:10px 8px 12px; border-radius:var(--radius);
+  background:radial-gradient(ellipse at 50% 22%,hsla(var(--hue),75%,65%,.15),transparent 56%),var(--panel);
 }
-.tile[aria-pressed=true] { border-color:var(--accent) }
+.tile[aria-pressed=true] { border-color:var(--accent); background-color:var(--hover) }
 .tile[aria-pressed=true]:before {
   content:""; position:absolute; right:14px; top:12px; width:5px; height:10px;
   border:solid var(--accent); border-width:0 2px 2px 0; transform:rotate(45deg);
@@ -74,34 +75,50 @@ select { padding:0 9px }
 .art img { object-fit:contain; width:100%; height:100% }
 .art span { font-size:22px; color:var(--muted) }
 .name { font-size:14px; font-weight:650; line-height:1.25; overflow-wrap:anywhere; align-self:start }
-.price { grid-row:4; font-size:14px; gap:4px; justify-content:center; margin-top:7px; align-self:end }
+.price { grid-row:4; font-size:14px; gap:4px; justify-content:center; margin-top:2px; align-self:end }
+.price.free,#price.free { color:var(--good); font-size:13px; font-weight:650 }
+#shortcuts { margin:0 0 14px; font-size:12px; color:var(--muted) }
+#shortcuts summary { cursor:pointer; padding:3px 0; width:fit-content }
+#shortcuts summary:hover { color:var(--ink) }
+#quick { display:flex; gap:5px; margin:7px 0 0 }
+#quick button { flex:1; min-height:32px; padding:4px; color:var(--ink) }
+#quick button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); background:var(--soft) }
 .owned { grid-row:3; color:var(--muted); font-weight:400; overflow-wrap:anywhere }
 .tile:disabled { opacity:.7 }
-#grid.list { grid-template-columns:repeat(auto-fill,minmax(min(100%,302px),1fr)); gap:12px }
-.list .tile { grid-template-columns:46px minmax(0,1fr) auto; grid-template-rows:auto auto; gap:1px 12px; padding:19px 14px; text-align:left; background-image:none }
+#grid.list { grid-template-columns:repeat(auto-fill,minmax(min(100%,302px),1fr)); gap:8px }
+.list .tile { grid-template-columns:62px minmax(0,1fr) auto; grid-template-rows:auto auto; gap:2px 8px; padding:0 12px 0 0; text-align:left; background-image:none; min-height:76px }
 .list .tile[aria-pressed=true]:before { display:none }
 .list .tile .price { justify-content:flex-end }
 [data-theme=studio] .tile { box-shadow:0 2px 6px #292a420a }
-.list .tile .art { grid-area:1/1/3/2; width:46px; height:46px }
+.list .tile .art { grid-area:1/1/3/2; align-self:stretch; width:100%; height:auto; padding-right:8px;
+  background:linear-gradient(102deg,hsla(var(--hue),72%,65%,.12) 78%,transparent 79%) }
+.list .tile .art img { width:48px; height:48px }
 .list .tile .name { grid-area:1/2; align-self:end }
 .list .tile .owned { grid-area:2/2; align-self:start }
 .list .tile .price { grid-area:1/3/3/4; align-self:center; margin:0 }
-aside { min-height:0; overflow:auto; align-self:start; max-height:100%; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:20px; margin-top:77px }
+aside { --pad:18px; min-height:0; overflow:auto; align-self:start; max-height:100%; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:var(--pad) }
 aside:has(#detail[hidden]):has(#status:empty) { visibility:hidden }
-.preview { display:grid; grid-template-columns:76px minmax(0,1fr); gap:2px 12px; margin-bottom:16px }
-#art { grid-row:span 2; width:76px; height:76px }
+.preview { display:grid; grid-template-columns:94px minmax(0,1fr); gap:3px 12px;
+  border-bottom:1px solid var(--line); margin:calc(-1 * var(--pad)) calc(-1 * var(--pad)) 16px; padding-right:var(--pad) }
+#art { grid-row:span 2; align-self:stretch; min-height:96px; padding-right:12px;
+  background:linear-gradient(102deg,var(--tint) 78%,transparent 79%) }
+#art img { width:76px; height:76px }
 h2 { font-size:18px; overflow-wrap:anywhere; align-self:end }
 #number { color:var(--muted) }
-.line,.quantity { justify-content:space-between; margin:18px 0; color:var(--muted) }
+.line,.quantity { justify-content:space-between; margin:16px 0; color:var(--muted) }
+.quantity { display:block; margin-bottom:12px }
+#qty { width:100% }
 .line b { color:var(--ink); font-size:14px; font-weight:600 }
 .quantity label { color:var(--ink); font-weight:600 }
-.step { gap:6px; flex:1; min-width:0; max-width:192px }
-.step button { min-width:34px; padding:0 8px; font-size:18px; font-weight:400 }
+.step { gap:6px; min-width:0; margin-top:8px }
+.step button { min-width:38px; padding:0 12px; font-size:18px; font-weight:400 }
 .step #max { font-size:13px; font-weight:600 }
 #qty { background:var(--field); text-align:center; height:36px; flex:1; font-weight:600 }
 .summary { border-top:1px solid var(--line) }
 #buy,#cancel { width:100%; font-size:13px; font-weight:600; overflow-wrap:anywhere }
-#buy { background:var(--accent); border-color:transparent; color:var(--on-accent) }
+#buy { background:var(--accent); border-color:transparent; color:var(--on-accent); min-height:42px; font-size:14px;
+  border-radius:0; clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px) }
+#buy:focus-visible { outline:2px solid var(--on-accent); outline-offset:-4px }
 #buy:hover:enabled { filter:brightness(1.09) }
 #buy:active:enabled { filter:brightness(.93) }
 #cancel { margin-top:8px }
@@ -112,38 +129,41 @@ h2 { font-size:18px; overflow-wrap:anywhere; align-self:end }
 @media(max-width:900px) {
   header { padding:12px 14px }
   main { padding:0 12px 12px; gap:10px; grid-template-columns:minmax(0,1fr) 260px }
-  aside { padding:14px }
+  aside { --pad:14px }
   #grid { grid-template-columns:repeat(auto-fill,minmax(128px,1fr)); gap:8px }
   .row { flex-wrap:wrap }
   .search { flex-basis:100% }
   select { flex:1 }
   .step button { min-width:28px }
-  .quantity { flex-wrap:wrap }
-  .step { max-width:174px }
 }
 @media(max-width:680px) {
   h1 { font-size:22px }
   #mode { display:none }
   #grid { grid-template-columns:1fr }
-  .list .tile { padding:8px; gap:1px 4px }
+  .list .tile { grid-template-columns:44px minmax(0,1fr) auto; padding:0 7px 0 0; gap:2px 4px; min-height:64px }
+  .list .tile .art { padding-right:5px }
+  .list .tile .art img { width:36px; height:36px }
+  .list .tile .price { font-size:12px; gap:2px }
+  .list .tile .coin { width:16px; height:16px }
   .list .tile[aria-pressed=true]:before { display:none }
   .row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px }
   .search { grid-column:1/-1 }
   #refresh { justify-self:end }
   #layout { margin-right:auto }
   select { padding:0 3px; font-size:12px }
-  .quantity { gap:4px }
-  .step { max-width:none }
   .step button { padding:0 5px }
   #qty { min-width:48px }
-  aside { margin-top:0 }
 }
 @media(max-height:520px) {
   header { padding-block:8px }
   .tools { padding-bottom:6px }
-  aside { margin-top:0; padding:10px }
-  .preview { margin-bottom:4px; grid-template-columns:52px 1fr }
-  #art { height:52px; width:52px }
+  aside { --pad:10px }
+  .preview { margin-bottom:4px; grid-template-columns:66px 1fr; gap:1px 7px }
+  #art { min-height:60px; padding-right:8px }
+  #art img { height:52px; width:52px }
+  .step { margin-top:3px }
+  #shortcuts { margin-bottom:6px }
+  #buy { min-height:36px }
   h2 { font-size:16px }
   .line,.quantity { margin:8px 0 }
 }
@@ -173,6 +193,7 @@ h2 { font-size:18px; overflow-wrap:anywhere; align-self:end }
 <div class="line" id="unit"><span>Price per item</span><b id="price"></b></div>
 <div class="quantity"><label for="qty">Quantity</label>
 <div class="step"><button id="minus" aria-label="Decrease quantity">−</button><input id="qty" value="1" inputmode="numeric" maxlength="9"><button id="plus" aria-label="Increase quantity">+</button><button id="max">Max</button></div></div>
+<details id="shortcuts" hidden><summary>Quick quantities</summary><div id="quick" role="group" aria-label="Quick quantities"><button value="1">1</button><button value="10">10</button><button value="100">100</button><button value="1000">1,000</button></div></details>
 <div class="summary"><div class="line"><span id="sumLabel">Total</span><b id="total"></b></div>
 <div class="line"><span id="leftLabel">Coins left</span><b id="left"></b></div></div>
 <button id="buy" disabled>Buy</button><button id="cancel" hidden>Cancel</button></div>
@@ -205,6 +226,8 @@ function controls(){
  $('plus').disabled=locked||!max||n>=max;
  $('minus').disabled=locked||!max||n<=1;
  $('max').disabled=locked||!max;
+ $('shortcuts').hidden=!offline||locked;
+ for(const b of $('quick').children){b.disabled=locked||Number(b.value)>max;b.setAttribute('aria-pressed',String(n===Number(b.value)))}
  $('total').textContent=valid?(offline?num(n):num(n*r.price)+' coins'):'—';
  $('left').textContent=valid?num(offline?r.count+n:coins-n*r.price):'—';
  $('buy').disabled=busy||!valid;
@@ -214,11 +237,13 @@ function controls(){
 }
 function choose(row,reset=true){
  current=row; confirming=false; $('detail').hidden=!row;
- if(reset){$('qty').value='1';say('')}
+ if(reset){$('qty').value='1';$('shortcuts').open=false;say('')}
  for(const el of $('grid').children)el.setAttribute('aria-pressed',String(!!row&&el.dataset.id==row.id));
  if(row){
   artwork($('art'),row.id);$('title').textContent=row.name;$('number').textContent=groups[group(row.id)]+'  ·  #'+row.id;
-  $('owned').textContent=num(row.count);$('unit').hidden=offline;$('price').textContent=num(row.price)+' coins';
+  $('owned').textContent=num(row.count);
+  $('price').classList.toggle('free',offline);
+  $('price').textContent=offline?'Free':num(row.price)+' coins';
   $('sumLabel').textContent=offline?'Adding':'Total';$('leftLabel').textContent=offline?'New quantity':'Coins left';
  }
  controls()
@@ -235,12 +260,13 @@ function render(reset=true){
   btn.style.setProperty('--hue', [352,213,137,39,274][(r.id-1)%5] || 338);
   const art=node('div','art');artwork(art,r.id);btn.append(art,node('span','name',r.name));
   if(!offline){const price=node('span','price');price.append(node('span',icons[1]?'coin loaded':'coin'),document.createTextNode(num(r.price)));price.setAttribute('aria-label',num(r.price)+' coins');btn.append(price)}
+  else btn.append(node('span','price free','Free'));
   btn.append(node('span','owned',num(r.count)+' owned'));btn.onclick=()=>choose(r);
   list.append(btn);
  }
  $('empty').hidden=!!shown.length;
  $('empty').textContent=!enabled?'The server has closed the Coin Shop.':!rows.length?'No items on sale.':'No matches. Try another name or ID.';
- $('results').textContent=num(shown.length)+(shown.length===1?' item':' items')+(offline?' · Free in offline mode':'');
+ $('results').textContent=num(shown.length)+(shown.length===1?' item':' items');
  if(reset)$('scroll').scrollTop=0;
  choose(shown.find(r=>current&&r.id===current.id)||shown[0]||null);
 }
@@ -261,7 +287,7 @@ function setLayout(list,custom=true){
 $('filters').onchange=()=>{filter=Number($('filters').value);render()};
 $('tiles').onclick=()=>setLayout(false);
 $('rows').onclick=()=>setLayout(true);
-$('gems').onclick=()=>host.postMessage({action:'gems'});
+$('gems').onclick=()=>send('gems');
 function send(action){
  if(busy)return;
  busy=true;controls();say(action==='buy'?'Updating inventory…':'');
@@ -276,10 +302,9 @@ host.addEventListener('message',e=>{
   document.documentElement.style.setProperty('--coin','url("'+icons[1]+'")');
   document.querySelector('.wallet .coin').classList.add('loaded');
  }
- $('gems').hidden=offline;
+ $('gems').hidden=false;
  if(icons[5]){const gem=$('gems').querySelector('img');gem.src=icons[5];gem.hidden=false}
  $('balance').textContent=num(coins);$('mode').dataset.online=String(!offline);$('mode').textContent=offline?'OFFLINE':'ONLINE';
- $('max').textContent=offline?'1,000':'Max';
  for(const option of $('sort').options)if(['cheap','expensive'].includes(option.value))option.hidden=offline;
  categories();render(false);say(m.notice);
 });
@@ -288,7 +313,8 @@ $('close').onclick=()=>host.postMessage({action:'close'});$('refresh').onclick=(
 $('qty').oninput=()=>{say('');controls()};
 function step(dir){const q=$('qty');q.value=Math.max(1,(Number(q.value)||0)+dir);controls()}
 $('minus').onclick=()=>step(-1);$('plus').onclick=()=>step(1);
-$('max').onclick=()=>{$('qty').value=Math.min(999999999-current.count,offline?1000:Math.floor(coins/current.price));controls()};
+$('max').onclick=()=>{$('qty').value=Math.min(999999999-current.count,offline?999999999:Math.floor(coins/current.price));controls()};
+for(const b of $('quick').children)b.onclick=()=>{$('qty').value=b.value;say('');controls()};
 $('buy').onclick=()=>{if(confirming)send('buy');else{confirming=true;controls();say(num(Number($('qty').value))+' × '+current.name)}};
 $('cancel').onclick=()=>{confirming=false;say('');controls()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();if(!busy&&confirming)$('cancel').click();else $('close').click()}});

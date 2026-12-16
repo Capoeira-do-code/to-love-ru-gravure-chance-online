@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="To Love Ru · Release notes" Width="654" Height="638" MinWidth="420" MinHeight="360"
+        Title="To Love Ru · Release notes" Width="674" Height="670" MinWidth="420" MinHeight="360"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" FontSize="13"
         Background="{DynamicResource UiBackground}" Foreground="{DynamicResource UiText}"
         UseLayoutRounding="True" SnapsToDevicePixels="True" xml:lang="en-US">
@@ -19,22 +19,43 @@
             <Setter Property="LineHeight" Value="19"/>
             <Setter Property="Margin" Value="0,4,0,0"/>
         </Style>
-        <Style x:Key="Version" TargetType="TextBlock">
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource UiMuted}"/>
-            <Setter Property="Width" Value="73"/>
+        <Style x:Key="TopicTitle" TargetType="TextBlock" BasedOn="{StaticResource Heading}">
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiAccent}"/>
+        </Style>
+        <Style x:Key="Summary" TargetType="TextBlock" BasedOn="{StaticResource Note}">
+            <Setter Property="LineHeight" Value="17"/>
+            <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Margin" Value="0,2,0,0"/>
+        </Style>
+        <Style x:Key="Version" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource UiAccent}"/>
+            <Setter Property="Width" Value="66"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="FeatureIcon" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="FontSize" Value="18"/>
-            <Setter Property="Width" Value="34"/>
-            <Setter Property="Margin" Value="0,3,0,0"/>
+            <Setter Property="Width" Value="35"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Foreground" Value="{DynamicResource UiAccent}"/>
+        </Style>
+        <Style x:Key="Arrow" TargetType="TextBlock" BasedOn="{StaticResource FeatureIcon}">
+            <Setter Property="Text" Value="&#xE76C;"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Width" Value="13"/>
+            <Setter Property="Margin" Value="10,0,0,0"/>
+        </Style>
+        <Style x:Key="ReleaseLink" TargetType="Button" BasedOn="{StaticResource UiButton}">
+            <Setter Property="Background" Value="{DynamicResource UiPanel}"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         </Style>
     </Window.Resources>
     <DockPanel>
-        <DockPanel DockPanel.Dock="Top" Margin="24,18,24,16">
+        <DockPanel DockPanel.Dock="Top" Margin="22,16,22,14">
             <Border DockPanel.Dock="Right" VerticalAlignment="Center" CornerRadius="{DynamicResource UiInnerRadius}"
                     Background="{DynamicResource UiTint}" Padding="12,6" Margin="12,0,0,0">
                 <TextBlock x:Name="InstalledVersion" FontWeight="SemiBold" Foreground="{DynamicResource UiAccent}"/>
@@ -42,132 +63,329 @@
             <TextBlock x:Name="NotesTitle" Text="Release notes" FontSize="24" Style="{StaticResource Heading}" VerticalAlignment="Center"/>
         </DockPanel>
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource UiSide}" BorderBrush="{DynamicResource UiBorder}"
-                BorderThickness="0,1,0,0" Padding="24,12">
+                BorderThickness="0,1,0,0" Padding="16,12">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Style="{StaticResource UiPrimaryButton}" Template="{StaticResource ActionSurface}" Content="_Close" MinWidth="82"
-                        IsCancel="True" IsDefault="True"/>
+                <Button x:Name="CloseNotes" DockPanel.Dock="Right" Style="{StaticResource UiPrimaryButton}" Template="{StaticResource ActionSurface}"
+                        Content="_Close" MinWidth="72" IsCancel="True"/>
                 <WrapPanel HorizontalAlignment="Left">
                     <Button x:Name="OlderNotes" Style="{StaticResource UiButton}" Template="{StaticResource ActionSurface}"
-                            Padding="11,4" Margin="0,0,8,0" AutomationProperties.Name="Older release notes">
+                            Padding="11,4" Margin="0,0,6,0" AutomationProperties.Name="Older release notes">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" VerticalAlignment="Center" Margin="0,0,9,0"/>
                             <AccessText Text="_Older release notes"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="Credits" Style="{StaticResource UiButton}" Template="{StaticResource ActionSurface}" Content="C_redits"/>
-                    <Button x:Name="BackToLatest" Visibility="Collapsed" Style="{StaticResource UiButton}" Template="{StaticResource ActionSurface}" AutomationProperties.Name="Back to latest">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" VerticalAlignment="Center" Margin="0,0,9,0"/>
-                            <AccessText Text="_Back to latest"/>
-                        </StackPanel>
-                    </Button>
+                    <Button x:Name="Credits" Style="{StaticResource UiButton}" Template="{StaticResource ActionSurface}" Content="C_redits" Padding="11,4"/>
+                    <Button x:Name="BackToLatest" Visibility="Collapsed" Style="{StaticResource UiButton}" Template="{StaticResource ActionSurface}" Content="_Back to latest"/>
+                    <Button x:Name="BackToArchive" Visibility="Collapsed" Style="{StaticResource UiButton}" Template="{StaticResource ActionSurface}" Content="_Back to history"/>
                 </WrapPanel>
             </DockPanel>
         </Border>
         <ScrollViewer x:Name="NotesScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="24,0,24,20">
-                <Border Style="{StaticResource UiPanelBorder}" Padding="19,16">
-                    <Grid>
-                        <StackPanel x:Name="LatestRelease">
-                            <DockPanel>
-                                <TextBlock x:Name="ReleaseVersion" Text="v1.0.6" Style="{StaticResource Version}" FontSize="16" Width="68" Foreground="{DynamicResource UiAccent}"/>
-                                <TextBlock Text="Photo contests and 360° Shot rotation" Style="{StaticResource Heading}" FontSize="19"/>
-                            </DockPanel>
-                            <Border Height="1" Margin="0,16" Background="{DynamicResource UiBorder}"/>
-                            <DockPanel>
-                                <TextBlock Text="&#xE7FC;" Style="{StaticResource FeatureIcon}"/>
-                                <StackPanel>
-                                    <TextBlock Text="Launcher and offline camera" Style="{StaticResource Heading}"/>
-                                    <TextBlock Style="{StaticResource Note}" Text="Home has new angled buttons. Restart &amp; update appears when a release is ready. In Gameplay, enable 360° Shot rotation for offline Shot and Pro Shot."/>
-                                </StackPanel>
-                            </DockPanel>
-                            <DockPanel Margin="0,12,0,0">
-                                <TextBlock Text="&#xEB9F;" Style="{StaticResource FeatureIcon}"/>
-                                <StackPanel>
-                                    <TextBlock Text="Player Club profiles" Style="{StaticResource Heading}"/>
-                                    <TextBlock Style="{StaticResource Note}" Text="Your pinboard is now your profile cover. Undo or redo edits before saving. The feed below shows each player's shared photos and rare pulls."/>
-                                </StackPanel>
-                            </DockPanel>
-                            <DockPanel Margin="0,12,0,0">
-                                <TextBlock Text="&#xE7BF;" Style="{StaticResource FeatureIcon}"/>
-                                <StackPanel>
-                                    <TextBlock Text="Game log and gem packs" Style="{StaticResource Heading}"/>
-                                    <TextBlock Style="{StaticResource Note}" Text="Browse activity by day or filter by date range, category or keyword. Preview gem pack sizes and prices in the shop. Payments are disabled."/>
-                                </StackPanel>
-                            </DockPanel>
-                            <DockPanel Margin="0,12,0,0">
-                                <TextBlock Text="&#xE734;" Style="{StaticResource FeatureIcon}"/>
-                                <StackPanel>
-                                    <TextBlock Text="Contests in Player Club" Style="{StaticResource Heading}"/>
-                                    <TextBlock Style="{StaticResource Note}" Text="On updated servers, enter up to five cards after the tutorial. The game and Club share vote energy. Each vote costs one unit. Skipping is free."/>
-                                </StackPanel>
-                            </DockPanel>
-                            <DockPanel Margin="0,12,0,0">
-                                <TextBlock Text="&#xE774;" Style="{StaticResource FeatureIcon}"/>
-                                <StackPanel>
-                                    <TextBlock Text="New online accounts" Style="{StaticResource Heading}"/>
-                                    <TextBlock Style="{StaticResource Note}" Text="On updated servers, start with eight basic outfits, a pose, a background and an accessory. Create your first photo card in the tutorial. Existing collections stay intact."/>
-                                </StackPanel>
-                            </DockPanel>
-                        </StackPanel>
-                        <StackPanel x:Name="OlderReleases" Visibility="Collapsed">
+            <Grid Margin="22,0,22,10">
+                <StackPanel x:Name="LatestRelease">
+                    <Button x:Name="MoreNotes" Tag="CurrentChanges" Style="{StaticResource ReleaseLink}"
+                            Background="{DynamicResource UiTint}" BorderBrush="{DynamicResource UiTint}"
+                            Padding="14,10" Margin="0,0,0,10" AutomationProperties.Name="Read all changes in v1.0.7">
                         <DockPanel>
-                            <TextBlock Text="v1.0.5" Style="{StaticResource Version}" Foreground="{DynamicResource UiAccent}"/>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
+                            <TextBlock x:Name="ReleaseVersion" Text="v1.0.7" Style="{StaticResource Version}" FontSize="16"/>
+                            <TextBlock Text="Read all changes" Style="{StaticResource Heading}" FontSize="17"/>
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="OpenCards" Tag="CardsDetails" Style="{StaticResource ReleaseLink}" AutomationProperties.Name="Your photo cards">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
+                            <TextBlock Text="&#xE8B9;" Style="{StaticResource FeatureIcon}"/>
                             <StackPanel>
-                                <TextBlock Text="Player Club and photo pages" Style="{StaticResource Heading}"/>
-                                <TextBlock Style="{StaticResource Note}" Text="Explore redesigned profiles, pinboards and galleries. Open a photo to like it, leave a comment or find more options in the three-dot menu."/>
-                                <TextBlock Style="{StaticResource Note}" Text="New online profiles start with Everyone visibility. Review each section in Privacy. Existing choices stay in place."/>
-                                <TextBlock Style="{StaticResource Note}" Text="Review item effects, Gacha rewards and costs before spending. Find your orders in Purchase history and all activity in Game log."/>
-                                <TextBlock Style="{StaticResource Note}" Text="Restored missing English menu labels and updated in-game guides and notices."/>
+                                <TextBlock Text="Your photo cards" Style="{StaticResource Heading}"/>
+                                <TextBlock Text="Reopen personal cards in 3D from either Player Club." Style="{StaticResource Summary}"/>
                             </StackPanel>
                         </DockPanel>
-                        <Border Height="1" Margin="0,14" Background="{DynamicResource UiBorder}"/>
+                    </Button>
+                    <Button x:Name="OpenStudio" Tag="StudioDetails" Style="{StaticResource ReleaseLink}" AutomationProperties.Name="Photo mode and camera controls">
                         <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
+                            <TextBlock Text="&#xE722;" Style="{StaticResource FeatureIcon}"/>
+                            <StackPanel>
+                                <TextBlock Text="Photo mode and camera controls" Style="{StaticResource Heading}"/>
+                                <TextBlock Text="Pick a character, adjust the scene or move the in-game camera." Style="{StaticResource Summary}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="OpenReader" Tag="ReaderDetails" Style="{StaticResource ReleaseLink}" AutomationProperties.Name="Story reader and game log">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
+                            <TextBlock Text="&#xE8F1;" Style="{StaticResource FeatureIcon}"/>
+                            <StackPanel>
+                                <TextBlock Text="Story reader and game log" Style="{StaticResource Heading}"/>
+                                <TextBlock Text="Read unlocked episodes or find a quest by name and result." Style="{StaticResource Summary}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="OpenProfile" Tag="ProfileDetails" Style="{StaticResource ReleaseLink}" AutomationProperties.Name="Profiles and launcher windows">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
+                            <TextBlock Text="&#xE77B;" Style="{StaticResource FeatureIcon}"/>
+                            <StackPanel>
+                                <TextBlock Text="Profiles and launcher windows" Style="{StaticResource Heading}"/>
+                                <TextBlock Text="Choose a portrait, edit your offline profile or change the theme." Style="{StaticResource Summary}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="OpenWardrobe" Tag="WardrobeDetails" Style="{StaticResource ReleaseLink}" AutomationProperties.Name="Wardrobe and shops">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
+                            <TextBlock Text="&#xE7BF;" Style="{StaticResource FeatureIcon}"/>
+                            <StackPanel>
+                                <TextBlock Text="Wardrobe and shops" Style="{StaticResource Heading}"/>
+                                <TextBlock Text="Manage locked pieces, local balances and Infinite gems." Style="{StaticResource Summary}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="OpenActivities" Tag="ActivitiesDetails" Style="{StaticResource ReleaseLink}" AutomationProperties.Name="Advanced and the offline Club">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
+                            <TextBlock Text="&#xE7C1;" Style="{StaticResource FeatureIcon}"/>
+                            <StackPanel>
+                                <TextBlock Text="Advanced and the offline Club" Style="{StaticResource Heading}"/>
+                                <TextBlock Text="Create banners, events, contests, offers and gifts." Style="{StaticResource Summary}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="OpenSaves" Tag="SavesDetails" Style="{StaticResource ReleaseLink}" AutomationProperties.Name="Backups and online access">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
+                            <TextBlock Text="&#xE896;" Style="{StaticResource FeatureIcon}"/>
+                            <StackPanel>
+                                <TextBlock Text="Backups and online access" Style="{StaticResource Heading}"/>
+                                <TextBlock Text="Move an offline save or check the version your server needs." Style="{StaticResource Summary}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+                </StackPanel>
+                <StackPanel x:Name="OlderReleases" Visibility="Collapsed">
+                    <Button x:Name="OpenRelease106" Tag="History106" CommandParameter="v1.0.6" Style="{StaticResource ReleaseLink}" AutomationProperties.Name="v1.0.6 · Photo contests and 360° rotation">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
+                            <TextBlock Text="v1.0.6" Style="{StaticResource Version}"/>
+                            <StackPanel>
+                                <TextBlock Text="Photo contests and 360° rotation" Style="{StaticResource Heading}"/>
+                                <TextBlock Text="Enter contests, personalize your pinboard and filter your activity." Style="{StaticResource Summary}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="OpenRelease105" Tag="History105" CommandParameter="v1.0.5" Style="{StaticResource ReleaseLink}" AutomationProperties.Name="v1.0.5 · Player Club and photo pages">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
+                            <TextBlock Text="v1.0.5" Style="{StaticResource Version}"/>
+                            <StackPanel>
+                                <TextBlock Text="Player Club and photo pages" Style="{StaticResource Heading}"/>
+                                <TextBlock Text="Browse profiles, comment on photos and compare Gacha rewards." Style="{StaticResource Summary}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="OpenRelease104" Tag="History104" CommandParameter="v1.0.4" Style="{StaticResource ReleaseLink}" AutomationProperties.Name="v1.0.4 · Faster first launch">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
                             <TextBlock Text="v1.0.4" Style="{StaticResource Version}"/>
                             <StackPanel>
                                 <TextBlock Text="Faster first launch" Style="{StaticResource Heading}"/>
-                                <TextBlock Style="{StaticResource Note}" Text="English menus and dialogue now come ready to install. In testing, the first offline launch took 57.7% less time with downloads complete."/>
-                                <TextBlock Style="{StaticResource Note}" Text="Online setup downloads fewer files. Interrupted downloads can resume, and your saves and settings stay in place."/>
+                                <TextBlock Text="Install prepared English files and resume interrupted downloads." Style="{StaticResource Summary}"/>
                             </StackPanel>
                         </DockPanel>
-                        <Border Height="1" Margin="0,14" Background="{DynamicResource UiBorder}"/>
+                    </Button>
+                    <Button x:Name="OpenRelease103" Tag="History103" CommandParameter="v1.0.3" Style="{StaticResource ReleaseLink}" AutomationProperties.Name="v1.0.3 · Manual update checks">
                         <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
                             <TextBlock Text="v1.0.3" Style="{StaticResource Version}"/>
                             <StackPanel>
                                 <TextBlock Text="Manual update checks" Style="{StaticResource Heading}"/>
-                                <TextBlock Style="{StaticResource Note}" Text="Check for updates in Settings and restart the launcher when a download is ready. Click the version number to see release notes and credits."/>
+                                <TextBlock Text="Check for updates on demand and open notes from the launcher." Style="{StaticResource Summary}"/>
                             </StackPanel>
                         </DockPanel>
-                        <Border Height="1" Margin="0,14" Background="{DynamicResource UiBorder}"/>
+                    </Button>
+                    <Button x:Name="OpenRelease102" Tag="History102" CommandParameter="v1.0.2" Style="{StaticResource ReleaseLink}" AutomationProperties.Name="v1.0.2 · Community server by default">
                         <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
                             <TextBlock Text="v1.0.2" Style="{StaticResource Version}"/>
                             <StackPanel>
                                 <TextBlock Text="Community server by default" Style="{StaticResource Heading}"/>
-                                <TextBlock Style="{StaticResource Note}" Text="New installations connect to toloveru.fitnessapp.win. Your saved servers, certificates and local play settings stay in place."/>
+                                <TextBlock Text="New installations could connect without entering a server address." Style="{StaticResource Summary}"/>
                             </StackPanel>
                         </DockPanel>
-                        <Border Height="1" Margin="0,14" Background="{DynamicResource UiBorder}"/>
+                    </Button>
+                    <Button x:Name="OpenRelease101" Tag="History101" CommandParameter="v1.0.1" Style="{StaticResource ReleaseLink}" AutomationProperties.Name="v1.0.1 · First Windows release">
                         <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Arrow}"/>
                             <TextBlock Text="v1.0.1" Style="{StaticResource Version}"/>
                             <StackPanel>
                                 <TextBlock Text="First Windows release" Style="{StaticResource Heading}"/>
-                                <TextBlock Style="{StaticResource Note}" Text="Play in English with desktop controls, keep a separate offline profile or go online to visit the Player Club, shop and trade."/>
+                                <TextBlock Text="Play in English with desktop controls and separate saves." Style="{StaticResource Summary}"/>
                             </StackPanel>
                         </DockPanel>
+                    </Button>
+                </StackPanel>
+                <StackPanel x:Name="ReleaseDetails" Visibility="Collapsed" Margin="2,0">
+                    <StackPanel x:Name="CurrentChanges">
+                        <StackPanel x:Name="CardsDetails" Margin="0,0,0,22">
+                            <TextBlock Text="Your photo cards" Style="{StaticResource TopicTitle}"/>
+                            <TextBlock Text="Find a saved card" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Open My photo cards from your profile or Collection. Filter by character and switch between newest and oldest. These are your generated cards. Shared screenshots stay in the gallery."/>
+                            <TextBlock Text="Choose an angle" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Select View in 3D in the Windows launcher. Drag to rotate, right-drag to pan and scroll to zoom. Full view opens the scene beyond the card edges. Card frame returns to the portrait crop."/>
+                            <TextBlock Text="Online and offline" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Online viewing is read-only. You need the game files on this PC and a compatible server. Only your account can request its saved scenes. Offline, use Edit scene to try a different setup."/>
+                            <TextBlock Text="Older saves" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="The album keeps original photos when available. It can also rebuild a saved scene without a preview. If an older offline card opens centered, play once and exit normally to refresh the saved camera angle."/>
                         </StackPanel>
-                        <StackPanel x:Name="CreditsSection" Visibility="Collapsed">
+                        <StackPanel x:Name="StudioDetails" Margin="0,0,0,22">
+                            <TextBlock Text="Photo mode and camera controls" Style="{StaticResource TopicTitle}"/>
+                            <TextBlock Text="Start a scene" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Choose 3D photo mode on your offline profile and pick a character. A starting scene opens in a separate window. Resize it or keep Player Club beside it."/>
+                            <TextBlock Text="Edit the preview" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Open Edit scene to change the character, outfit, pose, expression, background or accessory. Adjust the frame to pause a pose at a particular moment. Compatible choices stay selected when you switch characters."/>
+                            <TextBlock Text="Accessories and expressions" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="The 3D viewer now attaches accessories at the correct points and uses the matching hand grip. The eyelids also follow the selected expression more closely."/>
+                            <TextBlock Text="Move around" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Drag to orbit, right-drag to pan and use the wheel to zoom. Center brings the character back into view. Restore card returns to the saved setup."/>
+                            <TextBlock Text="Playing offline" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Before starting the game, choose Settings → Gameplay → Offline camera. Standard keeps the original controls. 360° rotation lets you turn all the way around. Free camera adds panning in Shot and Pro Shot with Shift + right drag. Select Reset to recenter."/>
+                        </StackPanel>
+                        <StackPanel x:Name="ReaderDetails" Margin="0,0,0,22">
+                            <TextBlock Text="Story reader and game log" Style="{StaticResource TopicTitle}"/>
+                            <TextBlock Text="Read without starting the game" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Open Read story in the offline Club. Choose an available main episode, side story or event. The reader opens separately, with character expressions that follow the dialogue."/>
+                            <TextBlock Text="Follow the dialogue" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Click to advance or use the arrow keys to move through a scene. You can keep the Club open while reading. The loading animation shows when the next view is being prepared."/>
+                            <TextBlock Text="Episode 13" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="The reader now places eyes and mouths at the correct coordinates. This fixes the duplicate features that appeared above the face in the Episode 13 epilogue."/>
+                            <TextBlock Text="Unlock an episode" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Right-click a locked episode to unlock it in the reader. Reader access is separate from quest progress. Unlocking a story does not clear a stage or grant its rewards."/>
+                            <TextBlock Text="Find a past battle" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="In Game log, search your quest history, filter by result and check recent team selections. Your profile also shows cleared stages and battle wins."/>
+                        </StackPanel>
+                        <StackPanel x:Name="ProfileDetails" Margin="0,0,0,22">
+                            <TextBlock Text="Profiles and launcher windows" Style="{StaticResource TopicTitle}"/>
+                            <TextBlock Text="Switch portraits" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Right-click either launcher portrait to choose Online or Offline. A regular click opens the selected Club. The online portrait follows your account picture."/>
+                            <TextBlock Text="Make your offline profile yours" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Open Edit profile to change your name, bio, color or picture. A new name appears in the game the next time you launch offline. Choose from PC saves a local picture for Player Club. Use team leader restores the default."/>
+                            <TextBlock Text="Progress and inventory" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="In Edit offline profile, check the last stage you played and choose a story or battle skip beside the inventory. Select Owned to see items in your save, Changes only to review edits, or press Ctrl+F to search. Advanced opens the local editor directly."/>
+                            <TextBlock Text="Work across windows" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Player Club and Settings can stay open while you use the launcher, story reader and 3D viewer. Open Settings → Appearance → Theme in either Club to switch between Studio and Sakura."/>
+                            <TextBlock Text="Find the right control" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Gameplay explains what each option does. Transfer data and other in-game dialogs follow the launcher theme. A loading animation appears while Player Club opens."/>
+                        </StackPanel>
+                        <StackPanel x:Name="WardrobeDetails" Margin="0,0,0,22">
+                            <TextBlock Text="Wardrobe and shops" Style="{StaticResource TopicTitle}"/>
+                            <TextBlock Text="Find and change pieces" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="With offline play closed, go to Collection → Wardrobe. Use Show locked or Locked only and right-click a piece to unlock or remove it. Select an outfit to change its quantity. Edits take effect at the next offline launch."/>
+                            <TextBlock Text="What stays in your collection" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Keep up to 99 copies of an outfit and 1,000 outfits in total. Poses, accessories and backgrounds are unique. The 11 starter pieces and existing cards stay intact. Right-click an entry in Items to edit it."/>
+                            <TextBlock Text="Adjust a balance" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Click coins, gems or Friend Points at the top of the offline Club. Enter an amount or choose Max, check the resulting balance and confirm. Once the game reaches the main menu, you can do this without opening a shop."/>
+                            <TextBlock Text="Switch shops" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Move between Coin Shop and Gem Shop from the top of either shop. Offline, choose a free gem pack or enter an amount. Gem Shop → Offline options → Infinite gems saves the current balance and refills it to 999,999,999. Turn it off to restore the previous balance."/>
+                        </StackPanel>
+                        <StackPanel x:Name="ActivitiesDetails" Margin="0,0,0,22">
+                            <TextBlock Text="Advanced and the offline Club" Style="{StaticResource TopicTitle}"/>
+                            <TextBlock Text="Open the Advanced editor" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Choose Advanced from Edit offline profile, the offline Player Club or Edit profile. Add or remove entries for your local save. Each activity has its own page in Player Club and stays available while you play offline."/>
+                            <TextBlock Text="Gacha banners" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Choose a currency and cost per draw. Set the cost to zero for free draws. Give each prize a quantity and a weight. A prize with weight 2 is twice as likely as one with weight 1. Set a daily or lifetime limit. Zero allows unlimited draws."/>
+                            <TextBlock Text="Events and private contests" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="In Events, track a timed goal for stages cleared or cards collected and claim your reward. In Contests, choose a theme, dates and an optional character. Set an entry limit of one to five cards. Only your own album is used. Enable repeat rounds for fresh claims and rankings."/>
+                            <TextBlock Text="Coin Shop and Club offers" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Choose what appears in the in-game Coin Shop. Hiding items leaves your inventory intact. The separate Shop page in the Club lets you buy local packs and offers. Choose the item, quantity and price, then set a cooldown in hours or a daily, weekly or monthly reset."/>
+                            <TextBlock Text="Welcome notices and Inbox" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Write a welcome message and schedule notices. Send a gift manually or schedule a one-time, daily or weekly gift. Gifts go straight to your inventory. Open Inbox to review your last 24 rewards."/>
+                            <TextBlock Text="Daily rewards" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Choose ten login gifts and decide whether to repeat the cycle. Open the game or Club to receive one reward per UTC day."/>
+                            <TextBlock Text="During an offline game" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="From the main menu onward, you can collect rewards and adjust balances without opening a shop first. New outfits appear when the game reloads your inventory."/>
+                        </StackPanel>
+                        <StackPanel x:Name="SavesDetails" Margin="0,0,0,22">
+                            <TextBlock Text="Backups and online access" Style="{StaticResource TopicTitle}"/>
+                            <TextBlock Text="Export your offline save" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Close offline play, Player Club, the reader, photo mode and Settings. In Edit offline profile, choose Export save. Keep the .tlrsave file private. It contains progress, photos, your local profile, play time and gameplay preferences."/>
+                            <TextBlock Text="Import on another PC" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Install the game files first. Choose Import save and select a trusted .tlrsave file. Leave several GB free. The launcher checks the backup and keeps a copy of the previous save in offline-backups."/>
+                            <TextBlock Text="Keep accounts separate" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Your online account stays on its server. The offline backup leaves that account and the destination PC’s server settings alone."/>
+                            <TextBlock Text="If the server needs a newer launcher" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                            <TextBlock Style="{StaticResource Note}" Text="Open Settings → Check for updates. Finish any active game, then select Restart &amp; update when the download is ready. Offline play remains available while you update."/>
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel x:Name="History106" Margin="0,0,0,22">
+                        <TextBlock Text="Photo contests and 360° rotation" Style="{StaticResource TopicTitle}"/>
+                        <TextBlock Text="Home and updates" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="Home gained angled controls and a Restart &amp; update button beside the version number. Once a download is verified, finish any active game or file installation before restarting."/>
+                        <TextBlock Text="Offline camera" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="The optional 360° Shot rotation setting removed the horizontal drag limit in Shot and Pro Shot. It applied on the next offline launch."/>
+                        <TextBlock Text="Player Club" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="The pinboard became your profile cover. Undo or redo edits before saving. The feed below the cover shows shared photos and rare draws. Filter Game log by day, date range, category or keyword."/>
+                        <TextBlock Text="Contests and new accounts" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="On updated servers, players who finished the tutorial could enter up to five cards. Voting used one unit of energy shared with the game. Skipping was free. New accounts received eight basic outfits, a pose, a background and an accessory for their first card."/>
+                        <TextBlock Text="Gem packs" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="The shop added previews of original pack sizes and prices. Payments stayed disabled. Free claims followed the server allowance."/>
+                    </StackPanel>
+                    <StackPanel x:Name="History105" Margin="0,0,0,22">
+                        <TextBlock Text="Player Club and photo pages" Style="{StaticResource TopicTitle}"/>
+                        <TextBlock Text="Profiles and photos" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="Redesigned profiles brought pinboards, galleries and Feed together. Each photo gained a page for likes, comments and card details, with extra actions in the three-dot menu."/>
+                        <TextBlock Text="Privacy" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="New online profiles started with Everyone visibility, including visitors without an account. Privacy controls let you set each section separately. Existing choices stayed in place."/>
+                        <TextBlock Text="Purchases and draws" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="Shop added item effects, quantities and the remaining balance before a purchase. Purchase history lists past orders. The Gacha view shows prizes, costs and drop rates before each draw."/>
+                        <TextBlock Text="English menus" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="Missing English labels returned, including Close in Ticket Exchange. The in-game guides and notices were revised."/>
+                    </StackPanel>
+                    <StackPanel x:Name="History104" Margin="0,0,0,22">
+                        <TextBlock Text="Faster first launch" Style="{StaticResource TopicTitle}"/>
+                        <TextBlock Text="English setup" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="English menus and dialogue arrived ready to install. In a test with downloads complete, the first offline launch took 57.7% less time."/>
+                        <TextBlock Text="Fewer downloads" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="Online setup began downloading only the game files needed for online play. Interrupted downloads could resume from the last verified part."/>
+                        <TextBlock Text="Updating an installation" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="Players could check for updates in Settings and restart when the download finished. Saves and preferences stayed in place."/>
+                    </StackPanel>
+                    <StackPanel x:Name="History103" Margin="0,0,0,22">
+                        <TextBlock Text="Manual update checks" Style="{StaticResource TopicTitle}"/>
+                        <TextBlock Text="Check at any time" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="Settings gained Check for updates. You could ask the launcher to look for a release without waiting for the next scheduled check."/>
+                        <TextBlock Text="Read about your version" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="Clicking the version number opened Release notes and Credits inside the launcher. The installed notes remained available without a connection."/>
+                    </StackPanel>
+                    <StackPanel x:Name="History102" Margin="0,0,0,22">
+                        <TextBlock Text="Community server by default" Style="{StaticResource TopicTitle}"/>
+                        <TextBlock Text="First connection" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="New Windows installations started with the community server at toloveru.fitnessapp.win selected for online play."/>
+                        <TextBlock Text="Existing installations" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="Saved server addresses, certificates and local play preferences stayed in place. Players could still select their own server in Settings."/>
+                    </StackPanel>
+                    <StackPanel x:Name="History101" Margin="0,0,0,22">
+                        <TextBlock Text="First Windows release" Style="{StaticResource TopicTitle}"/>
+                        <TextBlock Text="Play on Windows" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="The first Windows release brought English play and desktop controls to the launcher. Players could open a local offline profile on their PC."/>
+                        <TextBlock Text="Online play" Style="{StaticResource Heading}" Margin="0,13,0,0"/>
+                        <TextBlock Style="{StaticResource Note}" Text="A separate online account provided access to Player Club, the shop and trading. Offline progress stayed on the local PC."/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel x:Name="CreditsSection" Visibility="Collapsed">
+                    <Border Style="{StaticResource UiPanelBorder}" Padding="20,20">
+                        <StackPanel>
                             <TextBlock Text="To Love Ru · Gravure Chance" Style="{StaticResource Heading}" FontSize="19"/>
                             <Border Height="1" Margin="0,18" Background="{DynamicResource UiBorder}"/>
-                            <TextBlock Text="Made by Capoeira do code" Style="{StaticResource Heading}" Foreground="{DynamicResource UiAccent}"/>
-                            <TextBlock Text="Project direction and creative decisions" Style="{StaticResource Note}"/>
+                            <TextBlock Text="Made with love by Capoeira do Code" Style="{StaticResource TopicTitle}"/>
                             <TextBlock Text="aza · @azadonut on Discord" Style="{StaticResource Heading}" Margin="0,22,0,0"/>
                             <TextBlock Text="Provided the English APK" Style="{StaticResource Note}"/>
-                            <TextBlock Text="ChatGPT (OpenAI)" Style="{StaticResource Heading}" Margin="0,22,0,0"/>
-                            <TextBlock Text="Technical development and testing" Style="{StaticResource Note}"/>
+                            <TextBlock Text="Coded by ChatGPT OpenAI" Style="{StaticResource Heading}" Margin="0,22,0,0"/>
                         </StackPanel>
-                    </Grid>
-                </Border>
-            </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
     </DockPanel>
 </Window>

@@ -2,8 +2,10 @@
 
 import argparse
 import base64
+from contextlib import contextmanager
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import struct
@@ -15,7 +17,7 @@ import zipfile
 import msgpack
 
 from local_quest import quest_fixtures
-from offline_inventory import INPUT_FILE, SNAPSHOT
+from offline_inventory import INPUT_FILE, SNAPSHOT, WARDROBE_FILE
 from prepare_local_data import write_file
 from revival_catalog import RevivalDex, load_revival_catalog
 from revival_profile_data import load_revival_profile_data
@@ -26,6 +28,7 @@ SETTINGS = "profile-settings.json"
 MEASURED = "profile-snapshot.json"
 APPLIED = "profile-applied.txt"
 _SHOP_LOCK = threading.Lock()
+_CURRENCIES = {"coins": 1, "gems": 5, "points": 2}
 
 
 def _encoded(value):
@@ -89,11 +92,75 @@ def _validate(items, defaults, stage, level, plans):
     progress_targets(plans, stage, level)
 
 
+def wardrobe_counts(replies, changes):
+    """Keep the original v014 response order, including mixed string/int IDs."""
+    rows = replies["/api/MemberGetGravureItems"]["data"]["data"]
+    keys = [f"{int(r['kind'])}:{int(r['item_id'])}" for r in rows]
+    if (len(set(keys)) != 1072 or len(keys) != 1072 or not isinstance(changes, dict)
+            or changes.keys() - set(keys)):
+        raise ValueError("Invalid Offline wardrobe.")
+    counts = {}
+    outfits = 0
+    for i, key in enumerate(keys):
+        copies = changes.get(key, 1)
+        outfit = key.startswith("1:")
+        if type(copies) is not int or not 0 <= copies <= (99 if outfit else 1):
+            raise ValueError("Choose 0–99 copies for an outfit or 0–1 for a unique piece.")
+        if i < 11 and not copies:
+            raise ValueError("Keep the basic pieces needed for the tutorial and first photo.")
+        if outfit:
+            outfits += copies
+        counts[key] = copies
+    if outfits > 1000:
+        raise ValueError("Offline has 1,000 outfit slots. Remove another copy first.")
+    return counts
+
+
+def inventory_edit(directory, dex, request):
+    """Stage a single local item or template, without modifying cards or Android."""
+    if (not isinstance(request, dict) or set(request) != {"version", "kind", "id", "count"}
+            or any(type(request[k]) is not int for k in ("kind", "id", "count"))):
+        raise ValueError("Invalid inventory change.")
+    defaults = balances(dex)
+    selected = settings(directory, dex, defaults)
+    measured = _load(directory / MEASURED, {})
+    if request["version"] != _fingerprint([selected, measured]):
+        raise ValueError("The Offline profile changed. Refresh the collection before saving.")
+    if selected.get("unlockAll"):
+        raise ValueError("Apply or cancel Unlock all before editing your collection.")
+    kind, item, count = request["kind"], request["id"], request["count"]
+    if kind == 0:
+        if str(item) not in defaults or not 0 <= count <= MAX:
+            raise ValueError("Unknown item or invalid quantity.")
+        selected["items"][str(item)] = count
+    else:
+        key = f"{kind}:{item}"
+        changes = selected.setdefault("wardrobe", {})
+        changes[key] = count
+        wardrobe_counts(load_revival_profile_data(dex), changes)
+        if count == 1:
+            # Retain an empty object to reset a previously installed override.
+            changes.pop(key)
+    directory.mkdir(parents=True, exist_ok=True)
+    write_file(directory / SETTINGS, _encoded(selected), preserve=False)
+    return {"count": count, "inventoryVersion": _fingerprint([selected, measured])}
+
+
 def settings(directory, dex, defaults, *, plans=None):
     data = _load(directory / SETTINGS, {"items": {}, "stage": 0})
-    if (not isinstance(data, dict) or data.keys() - {"level", "gems", "unlockAll"} != {"items", "stage"}
-            or type(data.get("unlockAll", False)) is not bool):
+    allowed = {"level", "gems", "unlockAll", "wardrobe", "infiniteGems", "claimedEvents", "clubRewards"}
+    if (not isinstance(data, dict) or data.keys() - allowed != {"items", "stage"}
+            or type(data.get("unlockAll", False)) is not bool or type(data.get("infiniteGems", False)) is not bool):
         raise ValueError("Invalid Offline settings.")
+    claims = data.get("claimedEvents", [])
+    if (type(claims) is not list or len(claims) > 128
+            or any(type(k) is not str or not re.fullmatch("[0-9a-f]{64}", k) for k in claims)):
+        raise ValueError("Invalid event receipt.")
+    if "clubRewards" in data:
+        from offline_activities import validate_receipts
+        validate_receipts(data["clubRewards"])
+    if "wardrobe" in data:
+        wardrobe_counts(load_revival_profile_data(dex), data["wardrobe"])
     if "gems" in data and (type(data["gems"]) is not int or not 0 <= data["gems"] <= MAX):
         raise ValueError("Invalid Offline gem balance.")
     _validate(data["items"], defaults, data["stage"], data.get("level", 0), plans or quest_fixtures(dex)["plans"])
@@ -105,6 +172,8 @@ def unlocked_profile(directory, selected, defaults):
     updated = dict(selected)
     updated.pop("unlockAll")
     updated.pop("level", None)
+    if "wardrobe" in updated:
+        updated["wardrobe"] = {k: v for k, v in updated["wardrobe"].items() if v > 1}
     updated["stage"] = 0
     items = updated["items"] = dict(selected["items"])
     # The embedded item list is rebuilt every launch. Keep overrides sparse,
@@ -135,6 +204,9 @@ def edit(directory: Path, dex: RevivalDex, english: bool, request=None, *, reviv
             if type(request["unlockAll"]) is not bool or len(request) != 2:
                 raise ValueError("Save your other changes before unlocking the Offline profile.")
             if request["unlockAll"]:
+                if "wardrobe" in selected:
+                    wardrobe_counts(load_revival_profile_data(dex),
+                                    {k: v for k, v in selected["wardrobe"].items() if v > 1})
                 selected["unlockAll"] = True
             else:
                 selected.pop("unlockAll", None)
@@ -190,7 +262,8 @@ def edit(directory: Path, dex: RevivalDex, english: bool, request=None, *, reviv
         next_level = next((choice["id"] for choice in levels if not choice["cleared"]), 0)
     digest = _fingerprint(selected)
     applied = directory / APPLIED
-    pending = bool(selected["items"] or selected["stage"] or selected.get("level") or selected.get("unlockAll"))
+    pending = bool(selected["items"] or "gems" in selected or selected["stage"] or selected.get("level")
+                   or selected.get("unlockAll") or "wardrobe" in selected)
     pending = pending and (not applied.exists() or applied.read_text("ascii") != digest)
     live = measured.get("items", {})
     snapshot = isinstance(live, dict) and live.keys() == defaults.keys() and all(
@@ -230,13 +303,44 @@ def check_device(adb, serial):
         raise ValueError("Only the managed Offline AVD can receive progress changes.")
 
 
+def install_wardrobe(adb, serial, selected, dex, *, live=False):
+    if "wardrobe" not in selected:
+        return
+    check_device(adb, serial)
+    counts = wardrobe_counts(load_revival_profile_data(dex), selected["wardrobe"])
+    payload = bytes(counts.values())
+    shell = f"""
+set -e
+test {"-n" if live else "-z"} "$(pidof jp.furyu.tologra)"
+test "$(getprop ro.build.version.sdk)" = 28
+test "$(settings get global airplane_mode_on)" = 1
+cd /data/data/jp.furyu.tologra
+uid=$(stat -c %u .)
+test "$uid" -ge 10000
+test ! -L files
+test ! -L {WARDROBE_FILE}
+umask 077
+tmp=$(mktemp files/.gear-XXXXXXXX)
+base64 -d > "$tmp"
+test "$(stat -c %s "$tmp")" = 1072
+chown "$uid:$uid" "$tmp"
+restorecon "$tmp"
+mv -f "$tmp" {WARDROBE_FILE}
+sha256sum {WARDROBE_FILE}
+"""
+    received = _adb(adb, serial, "shell", "-T", shell, data=base64.b64encode(payload)).split()
+    if received[:1] != [sha256(payload).hexdigest().encode()]:
+        raise RuntimeError("The Offline wardrobe did not verify.")
+
+
 def install_items(adb, serial, selected, *, live=False):
     check_device(adb, serial)
     items = dict(selected["items"])
-    if "gems" in selected:
+    if "gems" in selected or selected.get("infiniteGems"):
         # Offline v014 starts with zero paid Gems. Its free and total rows
         # are independent and both are read by the native balance dialog.
-        items.update({"4": selected["gems"], "5": selected["gems"]})
+        gems = MAX if selected.get("infiniteGems") else selected["gems"]
+        items.update({"4": gems, "5": gems})
     payload = b"".join(struct.pack("<II", int(i), count) for i, count in items.items())
     payload = payload.ljust(143 * 8, b"\0")
     shell = f"""
@@ -287,9 +391,16 @@ base64 {SNAPSHOT}
     return items
 
 
-def gem_balance(adb, serial):
+def infinite_gems(directory):
+    return _load(directory / SETTINGS, {}).get("infiniteGems") is True
+
+
+def gem_balance(adb, serial, directory=None):
     """The native Offline shop snapshots the current save before posting its event."""
-    return _live_items(adb, serial)[5]
+    current = _live_items(adb, serial)[5]
+    if current < MAX and directory and infinite_gems(directory):
+        return buy(adb, serial, directory, 5, 1, infinite=True)["count"]
+    return current
 
 
 def shop_inventory(adb, serial):
@@ -297,12 +408,88 @@ def shop_inventory(adb, serial):
     return {i: count for i, count in _live_items(adb, serial).items() if i not in (3, 4, 5)}
 
 
-def _send_shop(adb, serial, item, count=0, free=0, *, deferred=False):
+def _request_snapshot(adb, serial, signal, octal):
+    """Request a fresh, complete HUD snapshot under the caller's offline lock."""
+    check_device(adb, serial)
+    # The HUD closes its snapshot before unlinking the signal. Move the old
+    # snapshot out of the way first: the timestamps can have equal seconds
+    # and identical inventories legitimately have identical hashes. Publish
+    # with a hard link so a pending command is never overwritten, and only
+    # retract our own inode on timeout. A missing HUD keeps the prior cache.
+    output = _adb(adb, serial, "shell", "-T", f"""
+set -e
+test "$(getprop ro.build.version.sdk)" = 28
+test "$(settings get global airplane_mode_on)" = 1
+pid=$(pidof jp.furyu.tologra)
+test -n "$pid"
+cd /data/data/jp.furyu.tologra
+test ! -L files
+uid=$(stat -c %u .)
+test "$uid" -ge 10000
+signal={signal}
+snapshot={SNAPSHOT}
+test ! -L "$signal"
+test ! -e "$signal"
+test ! -L "$snapshot"
+if [ -e "$snapshot" ]; then
+    test -f "$snapshot"
+    test "$(stat -c %u "$snapshot")" = "$uid"
+fi
+umask 077
+tmp=$(mktemp files/.refresh-XXXXXXXX)
+old="$tmp.previous"
+if [ -e "$old" ] || [ -L "$old" ]; then rm -f "$tmp"; exit 1; fi
+cleanup() {{
+    if [ ! -L "$signal" ] && [ -f "$signal" ] && [ "$(stat -c %i "$signal")" = "$(stat -c %i "$tmp")" ]; then
+        rm -f "$signal"
+    fi
+    if [ -f "$old" ] && [ ! -e "$snapshot" ] && [ ! -L "$snapshot" ]; then
+        ln "$old" "$snapshot" || true
+    fi
+    rm -f "$tmp" "$old"
+}}
+trap cleanup EXIT
+printf '{octal}' > "$tmp"
+test "$(stat -c %s "$tmp")" = 12
+chown "$uid:$uid" "$tmp"
+restorecon "$tmp"
+if [ -f "$snapshot" ]; then mv "$snapshot" "$old"; fi
+ln "$tmp" "$signal"
+i=0
+while [ -f "$signal" ] && [ "$i" -lt 60 ]; do
+    sleep 0.05
+    i=$((i + 1))
+done
+test ! -e "$signal"
+test ! -L "$signal"
+test "$(pidof jp.furyu.tologra)" = "$pid"
+test ! -L "$snapshot"
+test -f "$snapshot"
+test "$(stat -c %u "$snapshot")" = "$uid"
+test "$(stat -c %s "$snapshot")" = 1144
+echo snapshot-received
+""")
+    if output.rstrip().splitlines()[-1:] != [b"snapshot-received"]:
+        raise RuntimeError("Return to the offline home screen, then try again.")
+
+
+def _send_shop(adb, serial, item, count=None, free=0, *, deferred=False):
     from native_shop_entry import _SIGNALS
 
+    # The two online operations omit amounts. Reserve the unused free-Gems
+    # field for an explicit offline spend-to-zero on coins or friend points.
+    if item in (1, 2) and count == 0 and free == 0:
+        check_device(adb, serial)
+        free = 0xFFFFFFFF
+    if count is None:
+        count = 0
     payload = struct.pack("<III", item, count, free)
     # API 23 lacks shell v2 binary stdin. Send only generated octal bytes.
     octal = "".join(f"\\{byte:03o}" for byte in payload)
+    if item == 0xFFFFFFFF:
+        if count or free or deferred:
+            raise ValueError("Invalid live inventory request.")
+        return _request_snapshot(adb, serial, _SIGNALS, octal)
     output = _adb(adb, serial, "shell", f"""
 set -e
 cd /data/data/jp.furyu.tologra
@@ -366,15 +553,113 @@ def open_online_items(adb, serial):
     _online_command(adb, serial, 2)
 
 
-def buy(adb, serial, directory: Path, item_id: int, quantity: int):
+@contextmanager
+def _offline_shop_lock(directory):
+    """The launcher wallet and game shop run in different Python processes."""
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / ".offline-shop.lock"
+    if path.is_symlink() or directory.is_symlink():
+        raise ValueError("Invalid Offline profile folder.")
+    with _SHOP_LOCK, path.open("a+b") as lock:
+        lock.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise RuntimeError("Wait for the other Offline purchase to finish.") from exc
+        # Closing the descriptor releases the byte-range lock on both platforms.
+        yield
+
+
+def _check_applied(directory, selected):
+    applied = directory / APPLIED
+    if applied.is_symlink() or (applied.exists() and applied.read_text("ascii") != _fingerprint(selected)):
+        raise ValueError("Offline settings changed. Restart the game to apply them first.")
+
+
+def _apply_purchase(adb, serial, directory, selected, item_id, count):
+    _send_shop(adb, serial, item_id, count, count if item_id == 5 else 0)
+    confirmed = _live_items(adb, serial)
+    if confirmed[item_id] != count:
+        raise RuntimeError("The game did not confirm the new balance.")
+    write_file(directory / SETTINGS, _encoded(selected), preserve=False)
+    write_file(directory / APPLIED, _fingerprint(selected).encode("ascii"), preserve=False)
+    install_items(adb, serial, selected, live=True)
+    return confirmed
+
+
+def wallet_edit(directory, dex, request, *, adb=None, serial=None):
+    """Apply one positive addition to a verified Offline wallet, never a caller-supplied total."""
+    if (not isinstance(request, dict) or set(request) != {"currency", "amount", "balance", "version"}
+            or type(request["currency"]) is not str or request["currency"] not in _CURRENCIES
+            or type(request["amount"]) is not int or not 1 <= request["amount"] <= MAX
+            or type(request["balance"]) is not int or not 0 <= request["balance"] <= MAX
+            or type(request["version"]) is not str or bool(adb) != bool(serial)):
+        raise ValueError("Invalid Offline wallet request.")
+    item_id = _CURRENCIES[request["currency"]]
+    with _offline_shop_lock(directory):
+        selected = settings(directory, dex, balances(dex))
+        measured = _load(directory / MEASURED, {})
+        if request["version"] != _fingerprint([selected, measured]):
+            raise ValueError("The Offline profile changed. Reload your save and try again.")
+        if selected.get("unlockAll"):
+            raise ValueError("Apply or cancel Unlock all before adding currency.")
+        infinite = selected.get("infiniteGems", False)
+        if item_id == 5 and infinite:
+            raise ValueError("Turn off Infinite gems in Gem Shop before adding gems.")
+        if adb:
+            _check_applied(directory, selected)
+            try:
+                _send_shop(adb, serial, 0xFFFFFFFF)
+            except RuntimeError as exc:
+                raise RuntimeError("Return to the offline home screen, then try again.") from exc
+            amounts = _live_items(adb, serial)
+        else:
+            from offline_collection import _cached, inventory_account
+            from local_profile import common_balances
+            account = inventory_account(selected, measured, _cached(directory))
+            amounts = common_balances(load_revival_profile_data(dex), account)
+        if any(type(amounts.get(i)) is not int or not 0 <= amounts[i] <= MAX for i in _CURRENCIES.values()):
+            raise ValueError("The Offline wallet could not be verified.")
+        if amounts[item_id] != request["balance"]:
+            raise ValueError("Your balance changed. Reload your save and try again.")
+        count = amounts[item_id] + request["amount"]
+        if count > MAX:
+            raise ValueError(f"The maximum balance is {MAX:,}.")
+        amounts = {**amounts, item_id: count}
+        # A pending profile overrides older snapshots. Preserve the current value
+        # of previously edited currencies, including changes made during play.
+        for i in (1, 2):
+            if i == item_id or str(i) in selected["items"]:
+                selected["items"][str(i)] = amounts[i]
+        if item_id == 5 or ("gems" in selected and not infinite):
+            selected["gems"] = amounts[5]
+        if adb:
+            amounts = _apply_purchase(adb, serial, directory, selected, item_id, count)
+        else:
+            write_file(directory / SETTINGS, _encoded(selected), preserve=False)
+        wallet = {name: amounts[i] for name, i in _CURRENCIES.items()}
+        wallet["infiniteGems"] = infinite
+        if infinite:
+            wallet["gems"] = MAX
+        return {"wallet": wallet, "inventoryVersion": _fingerprint([selected, measured])}
+
+
+def buy(adb, serial, directory: Path, item_id: int, quantity: int, *, infinite=None):
     """Add local inventory, verify the live native result and persist only that row."""
     if type(item_id) is not int or item_id in (3, 4) or type(quantity) is not int or not 1 <= quantity <= MAX:
         raise ValueError("Choose an Offline item and a positive quantity.")
-    with _SHOP_LOCK:
+    if infinite is not None and (item_id != 5 or type(infinite) is not bool or quantity != 1):
+        raise ValueError("Invalid Offline gem option.")
+    with _offline_shop_lock(directory):
         live = _live_items(adb, serial)
         if item_id not in live:
             raise ValueError("Unknown Offline item.")
-        if quantity > MAX - live[item_id]:
+        if infinite is None and quantity > MAX - live[item_id]:
             raise ValueError(f"This item can hold up to {MAX:,}.")
         selected = _load(directory / SETTINGS, {"items": {}, "stage": 0})
         if not isinstance(selected, dict) or not isinstance(selected.get("items"), dict):
@@ -382,20 +667,31 @@ def buy(adb, serial, directory: Path, item_id: int, quantity: int):
         if any(key not in {str(i) for i in live if i not in (3, 4, 5)}
                or type(n) is not int or not 0 <= n <= MAX for key, n in selected["items"].items()):
             raise ValueError("Invalid Offline inventory.")
-        applied = directory / APPLIED
-        if applied.exists() and applied.read_text("ascii") != _fingerprint(selected):
-            raise ValueError("Offline settings changed. Restart the game to apply them first.")
+        _check_applied(directory, selected)
         count = live[item_id] + quantity
-        if item_id == 5:
+        if infinite is not None:
+            # Keep the player's original balance separate from the reversible
+            # cap. The native inventory callback reloads the cap on every sync.
+            if infinite:
+                if not selected.get("infiniteGems"):
+                    selected["gems"] = live[5]
+                selected["infiniteGems"] = True
+                count = MAX
+            else:
+                if not selected.pop("infiniteGems", False):
+                    raise ValueError("Infinite gems are already off.")
+                count = selected.get("gems")
+                if type(count) is not int or not 0 <= count <= MAX:
+                    raise ValueError("The previous balance could not be verified.")
+        elif item_id == 5:
+            if selected.get("infiniteGems"):
+                raise ValueError("Turn off infinite gems before adding an amount.")
             selected["gems"] = count
         else:
             selected["items"][str(item_id)] = count
-        _send_shop(adb, serial, item_id, count, count if item_id == 5 else 0)
-        if _live_items(adb, serial)[item_id] != count:
-            raise RuntimeError("The game did not confirm the new balance.")
-        write_file(directory / SETTINGS, _encoded(selected), preserve=False)
-        write_file(applied, _fingerprint(selected).encode("ascii"), preserve=False)
-        install_items(adb, serial, selected, live=True)
+        _apply_purchase(adb, serial, directory, selected, item_id, count)
+        if infinite is not None:
+            return {"id": item_id, "infinite": infinite, "count": count}
         return {"id": item_id, "added": quantity, "count": count}
 
 
@@ -440,13 +736,16 @@ def main():
     parser.add_argument("--english", action="store_true")
     parser.add_argument("--adb", type=Path)
     parser.add_argument("--serial")
-    parser.add_argument("action", choices=("list", "save", "capture"))
+    parser.add_argument("action", choices=("list", "save", "capture", "inventory", "wallet", "activities", "login"))
     args = parser.parse_args()
     if args.action == "capture":
+        failure = None
         try:
             capture(args.adb, args.serial, args.directory)
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
-            parser.exit(1, f"Offline snapshot: {error}\n")
+            # Quest and card data live in independent databases. A failed
+            # progress read must not skip the last chance to cache the album.
+            failure = error
         # A missing picture must not invalidate the inventory or delay shutdown
         # until the next boot. Never run this for a connected save.
         try:
@@ -454,17 +753,33 @@ def main():
             capture_collection(args.adb, args.serial, args.directory)
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyError, TypeError, IndexError):
             print("Offline gallery unavailable. Reopen the profile while playing.", file=sys.stderr)
+        if failure is not None:
+            parser.exit(1, f"Offline snapshot: {failure}\n")
         return
     try:
         with zipfile.ZipFile(args.revival_apk) as apk, apk.open("classes.dex") as stream:
             dex = RevivalDex(stream.read(34_000_000))
         request = None
-        if args.action == "save":
+        if args.action in ("save", "inventory", "wallet", "activities"):
             body = sys.stdin.read(65537)
             if len(body) > 65536 or not isinstance(request := json.loads(body), dict):
                 raise ValueError("Invalid Offline profile request.")
-        result = edit(args.directory, dex, args.english, request, revival_apk=args.revival_apk)
-    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
+        if args.action in ("activities", "login"):
+            from offline_activities import handle
+            result = handle(args.directory, dex, args.english, request or {"action": args.action},
+                            adb=args.adb, serial=args.serial)
+        elif args.action == "inventory":
+            result = inventory_edit(args.directory, dex, request)
+        elif args.action == "wallet":
+            result = wallet_edit(args.directory, dex, request, adb=args.adb, serial=args.serial)
+        else:
+            result = edit(args.directory, dex, args.english, request, revival_apk=args.revival_apk)
+            if args.action == "list":
+                from offline_activities import read
+                stock = read(args.directory)["config"].get("stock")
+                if isinstance(stock, list) and all(type(i) is int for i in stock):
+                    result["storeStock"] = stock
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
         result = {"error": str(error)}
     print(json.dumps(result, separators=(",", ":")))
 

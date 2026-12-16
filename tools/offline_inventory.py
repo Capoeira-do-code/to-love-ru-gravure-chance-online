@@ -1,4 +1,4 @@
-"""Apply local common-item overrides before the Offline inventory callback."""
+"""Apply common-item and wardrobe overrides only to the pinned Offline callbacks."""
 
 from hashlib import sha256
 from pathlib import Path
@@ -26,6 +26,19 @@ CODE = bytes.fromhex(
 )
 INPUT_FILE = "/data/data/jp.furyu.tologra/files/workshop-items.bin"
 SNAPSHOT = "/data/data/jp.furyu.tologra/files/workshop-items-live.bin"
+WARDROBE_FILE = "/data/data/jp.furyu.tologra/files/workshop-gear.bin"
+WARDROBE_ENTRY = ENTRY + 0x300
+# Preassembled offline_wardrobe.s. The first short jump enters the setup
+# routine. The original loop calls offset 2 once per parsed record.
+WARDROBE_CODE = bytes.fromhex(
+    "eb70817c241430040000756181ff30040000735980bc24c304000001754f0fb6843c8400000085c0744283f801743e60"
+    "83ec1c894424088b442440890424897424048b46088944240c6bff6481c700ca9a3be859c5dfff47897e08ff4c240875"
+    "f18b44240c89460883c41c61c3e93ec5dfff6083ec1cc68424ff040000008d8374fb08008904248d836cfb0800894424"
+    "04e89a0fe0ff85c00f848000000089c78db424c0000000893424c744240401000000c744240831040000897c240ce8cd"
+    "0fe0ff893c2489c7e8e30fe0ff81ff30040000754931c931d20fb6040e83f90b730485c0743885c9741483f904720881"
+    "f9a3030000720783f8017722eb0f83f863771b01c281fae803000077114181f93004000072c3c68424ff0400000183c4"
+    "1c618b8398f3ffffc3"
+)
 
 
 def patch(source: bytes) -> bytes:
@@ -39,6 +52,14 @@ def patch(source: bytes) -> bytes:
     candidate.extend(bytes(ENTRY - virtual - size))
     candidate.extend(CODE.ljust(512, b"\0"))
     candidate.extend(struct.pack("<64s64s4s4s", INPUT_FILE.encode(), SNAPSHOT.encode(), b"rb", b"wb"))
+    candidate.extend(struct.pack("<120s", WARDROBE_FILE.encode()))
+    candidate.extend(WARDROBE_CODE)
+    if (source[0x9f149:0x9f14f].hex() != "81ec80000000" or source[0x9f17a:0x9f180].hex() != "8b8398f3ffff"
+            or source[0x9f286:0x9f28b].hex() != "e82576fcff"):
+        raise ValueError("Invalid Offline wardrobe layout.")
+    struct.pack_into("<I", candidate, 0x9f14b, 0x4c0)
+    struct.pack_into("<BiB", candidate, 0x9f17a, 0xE8, WARDROBE_ENTRY - 0x9f17f, 0x90)
+    struct.pack_into("<Bi", candidate, 0x9f286, 0xE8, WARDROBE_ENTRY + 2 - 0x9f28b)
     length = len(candidate) - offset
     struct.pack_into("<II", candidate, SEGMENT + 16, length, length)
     struct.pack_into("<Bi", candidate, SITE, 0xE8, ENTRY - SITE - 5)
@@ -49,7 +70,7 @@ def patch(source: bytes) -> bytes:
 def prepare(root: Path, edition: str) -> None:
     from prepare_local_data import write_file
     source = (root / "cache-v2" / edition / "libktsys.so").read_bytes()
-    target = root / "inventory-v1" / edition / "libktsys.so"
+    target = root / "inventory-v2" / edition / "libktsys.so"
     if INPUTS.get(sha256(source).hexdigest()) != edition or target.resolve() != target:
         raise ValueError("Invalid Offline inventory asset path or edition.")
     target.parent.mkdir(parents=True, exist_ok=True)

@@ -111,7 +111,61 @@ try {
     $values.remaining = 0
     $apply.Invoke($instance,@($json.Deserialize(($values|ConvertTo-Json -Depth 4),$client.GetType('SocialHub+GemBalance'))))
     if ($dialog.FindName('Tabs').IsVisible -or $confirm.IsEnabled) {throw 'Empty shop incorrect.'}
-    'Gem packs, payment notice, free allowance and responsive layout passed.'
+    $dialog.Close()
+    $entry = $json.Deserialize('{"action":"offline-shop","token":"test","balance":25}', $client.GetType('ShopWindow+Event'))
+    $instance = [Activator]::CreateInstance($shop, [object[]]@($owner,$entry,$null))
+    $dialog = $shop.GetField('dialog', $flags).GetValue($instance)
+    Show-Offscreen $dialog
+    Wait-LayoutTick
+    Save-View 'offline-gems'
+    $options = $dialog.FindName('OfflineOptions')
+    if (!$options.IsVisible -or $dialog.FindName('Infinite').IsVisible -or !$dialog.FindName('Coins').IsVisible -or
+        $dialog.FindName('Ten') -or $dialog.FindName('Hundred') -or !$dialog.FindName('PackScene').IsVisible -or
+        !$dialog.FindName('PackScene').Source) {throw 'Unexpected offline controls.'}
+    $studio.Invoke($null,@($true))
+    Save-View 'offline-gems-studio'
+    Invoke-Click $dialog.FindName('PacksTab')
+    Save-View 'offline-packs'
+    if ($options.IsVisible -or !$dialog.FindName('PackScene').IsVisible) {throw 'Wrong pack controls.'}
+    Invoke-Click $dialog.FindName('Offers').Children[2]
+    if ($dialog.FindName('Quantity').Text -ne '100' -or !$dialog.FindName('Confirm').IsVisible) {throw 'Pack amount missing.'}
+    $options.IsChecked = $true
+    Wait-LayoutTick
+    if (!$dialog.FindName('Infinite').IsVisible -or $dialog.FindName('Projected').Text -ne '125') {throw 'Offline options or projection failed.'}
+    Save-View 'offline-options'
+    Invoke-Click $dialog.FindName('Infinite')
+    $reply = $json.Deserialize('{"action":"gems","token":"test","id":5,"count":999999999,"infinite":true}', $client.GetType('ShopWindow+Event'))
+    $instance.Receive($reply)
+    Wait-LayoutTick
+    Save-View 'offline-infinite'
+    if (!$entry.infinite -or $dialog.FindName('Confirm').IsVisible -or !$dialog.FindName('Infinite').IsEnabled) {throw 'Infinite gem state failed.'}
+    Invoke-Click $dialog.FindName('Infinite')
+    $reply.count = 25
+    $reply.infinite = $false
+    $instance.Receive($reply)
+    Wait-LayoutTick
+    if ($entry.infinite -or $entry.balance -ne 25 -or !$dialog.FindName('Confirm').IsEnabled) {throw 'Restore failed.'}
+    $options.IsChecked = $false
+    $dialog.Width = $dialog.MinWidth
+    $dialog.Height = $dialog.MinHeight
+    $dialog.FindName('Quantity').Text = '999999974'
+    Wait-LayoutTick
+    $dialog.FindName('ShopScroll').ScrollToHome()
+    Save-View 'offline-gems-small'
+    $dialog.FindName('ShopScroll').ScrollToEnd()
+    Save-View 'offline-gems-small-order'
+    if ($dialog.FindName('ShopScroll').ScrollableWidth -gt 0 -or
+        $dialog.FindName('Projected').Text -ne (999999999).ToString('N0') -or
+        !$dialog.FindName('Confirm').IsEnabled -or $dialog.FindName('Infinite').IsVisible) {throw 'Narrow quantity or balance incorrect.'}
+    if ($dialog.FindName('Plus').IsEnabled) {throw 'Can increase a full balance.'}
+    $dialog.FindName('Quantity').Text = '999999975'
+    if ($dialog.FindName('Confirm').IsEnabled) {throw 'Accepted a balance above the cap.'}
+    Invoke-Click $dialog.FindName('Coins')
+    $reply = $json.Deserialize('{"action":"offline-items","token":"test","counts":{"1":1234}}', $client.GetType('ShopWindow+Event'))
+    $instance.Receive($reply)
+    if (!$shop.GetProperty('OpenCoins',$flags).GetValue($instance,$null) -or $entry.action -ne 'offline-items' -or
+        $entry.counts['1'] -ne 1234) {throw 'Offline switch failed.'}
+    'Gem packs, payment notice, free allowance, offline infinite gems and responsive layout passed.'
 } finally {
     if ($dialog) { $dialog.Close() }
     $owner.Close()

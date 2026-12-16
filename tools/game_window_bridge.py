@@ -98,6 +98,13 @@ class GameWindowBridge(LocalGame):
     def shop_notice(self, viewer, text):
         self.post_menu_message(viewer, b"L", title="Item Shop" if self.locale == "en" else "アイテムショップ", text=text)
 
+    async def offline_shop_data(self, event):
+        if event == "offline-items":
+            return {"counts": await asyncio.to_thread(offline_profile.shop_inventory, self.adb, self.serial)}
+        directory = self.args.state / "offline-device"
+        balance = await asyncio.to_thread(offline_profile.gem_balance, self.adb, self.serial, directory)
+        return {"balance": balance, "infinite": offline_profile.infinite_gems(directory) is True}
+
     async def menu_event(self, pid, event):
         if not self.visible or len(self.viewers) != 1 or self.offline is None:
             return
@@ -115,10 +122,8 @@ class GameWindowBridge(LocalGame):
                              text="Transfer Data is available only when playing on a server. Your offline save stays on this PC."
                              if english else "データ引き継ぎはオンライン専用です。オフラインのデータはこのPCに保存されます。")
                 return
-            if event == "offline-items":
-                data["counts"] = await asyncio.to_thread(offline_profile.shop_inventory, self.adb, self.serial)
-            elif self.offline:
-                data["balance"] = await asyncio.to_thread(offline_profile.gem_balance, self.adb, self.serial)
+            if self.offline:
+                data = await self.offline_shop_data(event)
             else:
                 await asyncio.to_thread(offline_profile.check_online_device, self.adb, self.serial)
             if not self.visible or viewer not in self.viewers:
@@ -197,17 +202,30 @@ class GameWindowBridge(LocalGame):
         if command == "close":
             viewer.shop_token = None
             return
-        if command != ("buy" if self.offline else "refresh"):
+        if command not in (("buy", "switch", "infinite") if self.offline else ("refresh",)):
             self.post_menu_message(viewer, b"M", action="error", token=token, error="This option is unavailable in this game mode.")
             return
-        if command == "buy" and (request.get("id") == 5) != (viewer.shop_kind == "offline-shop"):
+        if ((command == "buy" and (request.get("id") == 5) != (viewer.shop_kind == "offline-shop"))
+                or (command == "infinite" and (viewer.shop_kind != "offline-shop" or request.get("id") != 5
+                    or type(request.get("quantity")) is not int or request["quantity"] not in (0, 1)))):
             self.post_menu_message(viewer, b"M", action="error", token=token, error="Reopen the correct shop for this item.")
             return
         try:
             if await asyncio.to_thread(game_pid, self.adb, self.serial) != viewer.shop_pid:
                 viewer.shop_token = None
                 raise ValueError("The Android game changed. Reopen the shop.")
-            if command == "buy":
+            if command == "switch":
+                target = "offline-items" if viewer.shop_kind == "offline-shop" else "offline-shop"
+                data = await self.offline_shop_data(target)
+                if viewer.shop_token == token:
+                    viewer.shop_kind = target
+                    self.post_menu_message(viewer, b"M", action=target, token=token, **data)
+            elif command == "infinite":
+                result = await asyncio.to_thread(offline_profile.buy, self.adb, self.serial,
+                                                 self.args.state / "offline-device", 5, 1,
+                                                 infinite=bool(request["quantity"]))
+                self.post_menu_message(viewer, b"M", action="gems", token=token, **result)
+            elif command == "buy":
                 result = await asyncio.to_thread(offline_profile.buy, self.adb, self.serial,
                                                  self.args.state / "offline-device", request.get("id"), request.get("quantity"))
                 self.post_menu_message(viewer, b"M", action="purchased", token=token, **result)

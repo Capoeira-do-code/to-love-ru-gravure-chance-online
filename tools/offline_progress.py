@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -13,7 +14,8 @@ import msgpack
 
 from local_quest import quest_fixtures
 from offline_profile import (
-    APPLIED, SETTINGS, _encoded, _fingerprint, balances, install_items, progress_targets, settings, unlocked_profile,
+    APPLIED, SETTINGS, _encoded, _fingerprint, balances, install_items, install_wardrobe, progress_targets, settings,
+    unlocked_profile,
 )
 from prepare_local_data import write_file
 from revival_catalog import RevivalDex
@@ -98,7 +100,30 @@ COMMIT;
 """
 
 
-def apply(adb: Path, serial: str, sql: str, *, skip_tutorial: bool) -> bool:
+def _validated_name(value) -> str:
+    # Match ClubPortrait.Save and the v014 MemberSetName UTF-8 byte limit.
+    name = value.strip() if isinstance(value, str) else ""
+    if (not name or len(name.encode("utf-16-le")) > 48 or len(name.encode("utf-8")) > 40
+            or any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in name)):
+        raise ValueError("Invalid local name.")
+    return name
+
+
+def club_name(path: Path) -> str | None:
+    """Keep legacy or damaged Club data from blocking the offline game."""
+    try:
+        if (path.name != "offline-club.json" or path.parent.name != "controller"
+                or path.is_symlink() or path.parent.is_symlink() or path.stat().st_size > 512 * 1024):
+            raise ValueError("Invalid local Club profile.")
+        data = json.loads(path.read_bytes())
+        name = data.get("name") if isinstance(data, dict) else None
+        return None if name is None else _validated_name(name)
+    except (OSError, ValueError, RecursionError):
+        print("Offline name unchanged. Review the name in Player Club (24 characters, 40 UTF-8 bytes).")
+        return None
+
+
+def _run_sql(adb: Path, serial: str, sql: str, *, member_only=False, skip_tutorial=False) -> str:
     if not re.fullmatch(r"emulator-[0-9]{4}", serial):
         raise ValueError("Expected the Offline emulator serial.")
 
@@ -113,9 +138,20 @@ def apply(adb: Path, serial: str, sql: str, *, skip_tutorial: bool) -> bool:
 
     if run("emu", "avd", "name").splitlines()[:1] != ["GravureRevivalOffline28"]:
         raise ValueError("Only the managed Offline AVD can receive progress changes.")
-    files = "embedded_quests.sqlite3"
-    if skip_tutorial:
+    main = "embedded_member.sqlite3" if member_only else "embedded_quests.sqlite3"
+    files = main
+    if not member_only and skip_tutorial:
         files += " embedded_member.sqlite3 embedded_cards.sqlite3"
+    backup = "before-rename" if member_only else "before-grants"
+    quest_checks = "" if member_only else """
+if [ -s embedded_quests.sqlite3 ] && [ "$(sqlite3 embedded_quests.sqlite3 "SELECT count(*) FROM quest_sessions WHERE status='active'")" -gt 0 ]; then
+    echo busy
+    exit 0
+fi
+if [ -s embedded_cards.sqlite3 ]; then
+    test "$(sqlite3 embedded_cards.sqlite3 'PRAGMA user_version')" = 1
+fi
+"""
     # Keep SQLite and WAL handling inside Android. The first grant preserves
     # a consistent, private snapshot of each existing database on this AVD.
     shell = f"""
@@ -135,20 +171,16 @@ fi
 cd "$app/databases"
 umask 077
 for f in {files}; do
-    test ! -L "$f"
-    if [ -s "$f" ] && [ ! -e "$f.before-grants" ]; then
-        sqlite3 "$f" ".backup $f.before-grants"
+    for db in "$f" "$f-wal" "$f-shm" "$f-journal" "$f.{backup}"; do
+        test ! -L "$db"
+    done
+    if [ -s "$f" ] && [ ! -e "$f.{backup}" ]; then
+        sqlite3 "$f" ".backup $f.{backup}"
     fi
 done
-if [ -s embedded_quests.sqlite3 ] && [ "$(sqlite3 embedded_quests.sqlite3 "SELECT count(*) FROM quest_sessions WHERE status='active'")" -gt 0 ]; then
-    echo busy
-    exit 0
-fi
-if [ -s embedded_cards.sqlite3 ]; then
-    test "$(sqlite3 embedded_cards.sqlite3 'PRAGMA user_version')" = 1
-fi
+{quest_checks}
 status=0
-sqlite3 -bail embedded_quests.sqlite3 || status=$?
+sqlite3 -bail {main} || status=$?
 for f in {files}; do
     for db in "$f" "$f-wal" "$f-shm" "$f-journal"; do
         if [ -f "$db" ]; then
@@ -159,7 +191,29 @@ for f in {files}; do
 done
 exit "$status"
 """
-    output = run("shell", "-T", shell, stdin=sql)
+    return run("shell", "-T", shell, stdin=sql)
+
+
+def apply_name(adb: Path, serial: str, name: str) -> None:
+    # EmbeddedTutorial.handleAt reads this row for /api/MemberGetMyState.
+    # Use a hex literal so SQL and ADB see only ASCII, even for quotes or CJK.
+    encoded = _validated_name(name).encode("utf-8").hex().upper()
+    sql = f"""
+BEGIN IMMEDIATE;
+CREATE TABLE IF NOT EXISTS profile (
+    id INTEGER PRIMARY KEY CHECK(id=1), name TEXT NOT NULL, first_items INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO profile (id, name) VALUES (1, '');
+UPDATE profile SET name=CAST(X'{encoded}' AS TEXT) WHERE id=1 AND hex(name)<>'{encoded}';
+COMMIT;
+SELECT hex(name) FROM profile WHERE id=1;
+"""
+    if _run_sql(adb, serial, sql, member_only=True) != encoded:
+        raise RuntimeError("The offline game did not confirm the saved player name.")
+
+
+def apply(adb: Path, serial: str, sql: str, *, skip_tutorial: bool) -> bool:
+    output = _run_sql(adb, serial, sql, skip_tutorial=skip_tutorial)
     if output == "busy":
         print("Offline progress deferred. Finish or abandon the active quest, then relaunch.")
         return False
@@ -179,12 +233,17 @@ def main() -> int:
     parser.add_argument("--skip-gameplay", action="store_true")
     parser.add_argument("--unlock-quests", action="store_true")
     parser.add_argument("--profile-dir", type=Path)
+    parser.add_argument("--club-profile", type=Path)
     args = parser.parse_args()
     try:
         # start_local_android.ps1 verified the full APK before installation.
         # Recheck just the pinned DEX digest, avoiding a second 507 MiB read.
         with zipfile.ZipFile(args.revival_apk) as apk, apk.open("classes.dex") as stream:
             dex = RevivalDex(stream.read(34_000_000))
+        if args.club_profile:
+            name = club_name(args.club_profile)
+            if name is not None:
+                apply_name(args.adb, args.serial, name)
         selected = None
         target = level = 0
         unlock_all = False
@@ -196,6 +255,7 @@ def main() -> int:
             unlock_all = selected.get("unlockAll", False)
             if not unlock_all:
                 install_items(args.adb, args.serial, selected)
+                install_wardrobe(args.adb, args.serial, selected, dex)
         if args.skip_tutorial or args.skip_gameplay or args.unlock_quests or target or level or unlock_all:
             sql = progress_sql(
                 dex, skip_tutorial=args.skip_tutorial, skip_gameplay=args.skip_gameplay,
@@ -206,6 +266,7 @@ def main() -> int:
         if unlock_all:
             updated = unlocked_profile(args.profile_dir, selected, defaults)
             install_items(args.adb, args.serial, updated)
+            install_wardrobe(args.adb, args.serial, updated, dex)
             if settings(args.profile_dir, dex, defaults) != selected:
                 raise ValueError("The Offline profile changed while applying the unlock. Restart offline play.")
             write_file(args.profile_dir / SETTINGS, _encoded(updated), preserve=False)

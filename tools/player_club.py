@@ -47,6 +47,12 @@ CREATE TABLE IF NOT EXISTS card_captures (
     photo INTEGER NOT NULL REFERENCES game_exports(photo) ON DELETE CASCADE,
     PRIMARY KEY(owner,card)
 );
+-- The 60-photo social gallery is independent of the number of cards a player owns.
+-- Captures beyond that limit must never enter game_photos, Feed or contests.
+CREATE TABLE IF NOT EXISTS card_album (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, card INTEGER NOT NULL,
+    scene BLOB NOT NULL, data BLOB NOT NULL, thumb BLOB NOT NULL, UNIQUE(owner,card)
+);
 CREATE TABLE IF NOT EXISTS clubs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE COLLATE NOCASE,
     about TEXT NOT NULL, owner TEXT NOT NULL, theme TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS members (club INTEGER REFERENCES clubs(id) ON DELETE CASCADE,
@@ -172,8 +178,8 @@ def _jpeg(image, limit, quality):
     return output.getvalue()
 
 
-def _game_export(db, owner, source):
-    """Only invoked by the native Share window's authenticated transport."""
+def _game_export(db, owner, source, capture=None):
+    """Only invoked by authenticated native Share and verified card creation."""
     try:
         if not isinstance(source, str) or len(source) > 460000:
             raise ValueError
@@ -184,7 +190,7 @@ def _game_export(db, owner, source):
         previous = db.execute("SELECT photo FROM game_exports WHERE owner=? AND digest=?",
                               (owner, signature)).fetchone()
         if previous:
-            return previous[0]
+            return {"photo": previous[0]}
         with Image.open(BytesIO(encoded), formats=("JPEG",)) as raw:
             # The game's 1024 x 1820 export is 9:16 with native/encoder rounding.
             if (not 64 <= raw.width < raw.height <= 1440 or raw.mode != "RGB"
@@ -199,12 +205,17 @@ def _game_export(db, owner, source):
     except (ValueError, OSError, Image.DecompressionBombError, SyntaxError):
         raise AccountError("Open Card Details and share the card again.") from None
     if db.execute("SELECT count(*) FROM game_exports WHERE owner=?", (owner,)).fetchone()[0] >= 60:
+        if capture is not None:
+            uid, scene = capture
+            row = db.execute("INSERT OR REPLACE INTO card_album(owner,card,scene,data,thumb) VALUES(?,?,?,?,?)",
+                             (owner, uid, scene, full, thumb)).lastrowid
+            return {"photo": row, "private": True}
         raise AccountError("Your gallery holds 60 photos. Remove a photo to make space.")
     photo = db.execute("INSERT INTO photos(owner,caption,data,thumb,created) VALUES(?,?,?,?,?)",
                        (owner, "Photo card", full, thumb, int(time()))).lastrowid
     db.execute("INSERT INTO game_exports(photo,owner,digest) VALUES(?,?,?)", (photo, owner, signature))
     db.execute("INSERT INTO feed(owner,created,kind,photo) VALUES(?,?,9,?)", (owner, int(time()), photo))
-    return photo
+    return {"photo": photo}
 
 
 def _hash(token):
@@ -219,20 +230,34 @@ class PlayerClub:
         self.initialized = False
         self.last_play = {}
 
+    def launcher_status(self, client, account, binding=None):
+        """Return a reference to the current portrait. JPEG bytes are fetched separately."""
+        import player_collection as game
+        with self._database() as db:
+            page = _page(db, client)
+            return {
+                "playSeconds": self._play_seconds(db, client, binding),
+                "leaderIcon": game.leader_icon(self.profiles, account),
+                **{k: page[k] for k in ("avatarId", "avatarCrop") if k in page},
+            }
+
     def play_seconds(self, client, binding=None):
+        with self._database() as db:
+            return self._play_seconds(db, client, binding)
+
+    def _play_seconds(self, db, client, binding):
         # Only the launcher sync of a live, bound Android session advances
         # the clock. Cap gaps so a disconnect or sleep is never billed as play.
-        with self._database() as db:
-            if binding:
-                now = monotonic()
-                previous, start = self.last_play.get(client, (binding, now))
-                elapsed = now - start if binding == previous else 0
-                seconds = int(elapsed) if 0 < elapsed <= 30 else 0
-                self.last_play[client] = (binding, start + seconds if 0 < elapsed <= 30 else now)
-                if seconds:
-                    db.execute("INSERT INTO play_time VALUES(?,?) ON CONFLICT(owner) DO UPDATE "
-                               "SET seconds=seconds+excluded.seconds", (client,seconds))
-            return community.played(db, client)
+        if binding:
+            now = monotonic()
+            previous, start = self.last_play.get(client, (binding, now))
+            elapsed = now - start if binding == previous else 0
+            seconds = int(elapsed) if 0 < elapsed <= 30 else 0
+            self.last_play[client] = (binding, start + seconds if 0 < elapsed <= 30 else now)
+            if seconds:
+                db.execute("INSERT INTO play_time VALUES(?,?) ON CONFLICT(owner) DO UPDATE "
+                           "SET seconds=seconds+excluded.seconds", (client,seconds))
+        return community.played(db, client)
 
     def _identity(self, action, viewer, op, args, entries, token):
         # Keep browser access separate from launcher keys and admin sessions.
@@ -288,6 +313,13 @@ class PlayerClub:
             return {"signedOut": True, "error": "Connect your player account first."}
         if viewer:
             self.social.friends.note_activity(viewer)
+        # A browser pairing or permission to see another player's gallery
+        # never grants access to the underlying private camera and pose.
+        if op == "cardScene":
+            if request["action"] != "club" or not viewer or args.keys() != {"id"}:
+                raise AccountError("Open your own card in the desktop launcher.")
+            import player_collection as game
+            return game.card_scene(self.profiles, entries[viewer][1], _number(args["id"], 1, 0xffffffff))
         with self._database() as db:
             return self._route(db, op, args, entries, viewer)
 
@@ -295,15 +327,23 @@ class PlayerClub:
         # Deliberately separate from _route. Neither WebView nor browser API
         # messages can invoke this operation, even with a valid web session.
         with self._database() as db:
-            photo = _game_export(db, client, image)
-            if capture is not None:
-                import player_collection as game
-                uid, signature = capture
-                if game.shot_keys(self.profiles, account, {uid}).get(uid) != signature:
-                    raise AccountError("This shot no longer matches the saved card.")
+            if capture is None:
+                return _game_export(db, client, image)
+            import player_collection as game
+            uid, signature = capture
+            # Keep at most one private image per currently owned card. Never
+            # trust a previous slot after selling, consuming or retaking a card.
+            previous = dict(db.execute("SELECT card,scene FROM card_album WHERE owner=?", (client,)))
+            keys = game.shot_keys(self.profiles, account, previous.keys() | {uid})
+            if uid not in keys or keys[uid] != signature:
+                raise AccountError("This shot no longer matches the saved card.")
+            db.executemany("DELETE FROM card_album WHERE owner=? AND card=?",
+                           [(client, k) for k, s in previous.items() if k == uid or keys.get(k) != s])
+            saved = _game_export(db, client, image, capture)
+            if not saved.get("private"):
                 db.execute("INSERT OR REPLACE INTO card_captures(owner,card,scene,photo) VALUES(?,?,?,?)",
-                           (client, uid, signature, photo))
-            return {"photo": photo}
+                           (client, uid, signature, saved["photo"]))
+            return saved
 
     @contextmanager
     def _database(self):
@@ -426,8 +466,11 @@ class PlayerClub:
             me = dict(person(viewer), **game.summary(self.profiles, viewer, accounts[viewer])) if viewer else None
             if me:
                 me["playSeconds"] = community.played(db, viewer)
+                me["leaderIcon"] = game.leader_icon(self.profiles, accounts[viewer])
                 me["latestPhoto"] = db.execute("SELECT max(photo) FROM game_exports WHERE owner=?",
                                                (viewer,)).fetchone()[0]
+                me["latestCard"] = db.execute("SELECT max(id) FROM card_album WHERE owner=?",
+                                              (viewer,)).fetchone()[0]
             wallet = game.collection(self.profiles, viewer, accounts[viewer], ["wallet"])["wallet"] if me else None
             return {"me": me, "wallet": wallet,
                     "online": len(active.intersection(accounts)),
@@ -487,11 +530,11 @@ class PlayerClub:
             if "gallery" not in allowed:
                 raise AccountError("Private gallery.")
             photo_id = _number(args.get("id"), 1, 0xffffffff)
-            if args.get("source") == "card":
-                if "cards" not in allowed:
+            if args.get("source") in ("card", "album"):
+                if "cards" not in allowed or (args["source"] == "album" and not own):
                     raise AccountError("Private card collection.")
                 result = game.photo(self.profiles, target, accounts[target], photo_id, db,
-                                    thumbnail=args.get("thumbnail") is True)
+                                    thumbnail=args.get("thumbnail") is True, include_private=own)
                 if not result:
                     raise AccountError("Photo unavailable.")
                 return {"data": b64encode(result[0]).decode(), "mime": result[1]}
@@ -538,16 +581,20 @@ class PlayerClub:
             links = db.execute(
                 "SELECT c.card,c.photo,c.scene FROM card_captures c JOIN game_photos p ON p.id=c.photo AND p.owner=c.owner "
                 "WHERE c.owner=?", (target,)).fetchall()
-            keys = game.shot_keys(self.profiles, accounts[target], {uid for uid, _, _ in links})
+            private = dict(db.execute("SELECT card,scene FROM card_album WHERE owner=?", (target,))) if own else {}
+            keys = game.shot_keys(self.profiles, accounts[target], {uid for uid, _, _ in links} | private.keys())
             images = {uid: photo for uid, photo, scene in links if keys.get(uid) == scene}
+            album = images.keys() | {uid for uid, scene in private.items() if keys.get(uid) == scene}
+            if own:
+                result["photoCards"] = [card["id"] for card in result["cards"] if card["id"] in album]
             mapped = {photo: uid for uid, photo in images.items()}
             for picture in result["photos"]:
                 if picture["id"] in mapped:
                     picture["card"] = mapped[picture["id"]]
             for row in result["cards"] + result["gallery"]:
-                if row["id"] in images:
+                if row["id"] in album:
                     row["hasPhoto"] = True
-                    if own:
+                    if own and row["id"] in images:
                         row["photoId"] = images[row["id"]]
         return result
 

@@ -14,7 +14,12 @@
         </Style>
     </Window.Resources>
     <DockPanel>
-        <DockPanel DockPanel.Dock="Top" Margin="24,18">
+        <DockPanel DockPanel.Dock="Top" Margin="20,16">
+            <Border Width="40" Height="40" Margin="0,0,12,0" CornerRadius="{DynamicResource UiInnerRadius}"
+                    Background="{DynamicResource UiTint}">
+                <TextBlock Text="&#xE8B9;" FontFamily="Segoe MDL2 Assets" FontSize="19"
+                           Foreground="{DynamicResource UiAccent}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
             <TextBlock DockPanel.Dock="Right" x:Name="Dimensions" VerticalAlignment="Center"
                        Foreground="{DynamicResource UiMuted}" FontSize="13" Typography.NumeralAlignment="Tabular"/>
             <Button DockPanel.Dock="Right" x:Name="SaveGallery" Style="{StaticResource UiQuietButton}" FontSize="12"
@@ -22,16 +27,16 @@
                     ToolTip="Save this in-game card to Player Club. Your gallery privacy settings apply." Content="Try again"/>
             <TextBlock DockPanel.Dock="Right" x:Name="GalleryState" AutomationProperties.LiveSetting="Polite"
                        VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource UiMuted}"/>
-            <TextBlock Text="Photo card" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <TextBlock Text="Photo card" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </DockPanel>
         <StackPanel DockPanel.Dock="Bottom">
-            <Grid Margin="18,16,18,22" MaxWidth="414">
+            <Grid Margin="18,14,18,16" MaxWidth="500">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.15*"/>
                     <ColumnDefinition Width="1.44*"/>
                     <ColumnDefinition Width="1*"/>
                 </Grid.ColumnDefinitions>
-                <Button x:Name="CopyImage" Margin="0,0,4,0"
+                <Button x:Name="CopyImage" Margin="0,0,4,0" Style="{StaticResource UiButton}"
                         Padding="2,4" MinHeight="38" AutomationProperties.Name="Copy image"
                         AutomationProperties.AcceleratorKey="Ctrl+C" ToolTip="Copy image to paste into a chat (Ctrl+C)">
                     <StackPanel Orientation="Horizontal">
@@ -39,7 +44,7 @@
                         <AccessText Text="_Copy image"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="SaveDesktop" Grid.Column="1" Margin="4,0" Padding="2,4" MinHeight="38"
+                <Button x:Name="SaveDesktop" Grid.Column="1" Style="{StaticResource UiButton}" Margin="4,0" Padding="2,4" MinHeight="38"
                         AutomationProperties.Name="Save to Desktop" AutomationProperties.AcceleratorKey="Ctrl+S"
                         ToolTip="Save a new PNG to the Desktop (Ctrl+S)">
                     <StackPanel Orientation="Horizontal">
@@ -58,7 +63,7 @@
             <Border BorderBrush="{DynamicResource UiBorder}" Background="{DynamicResource UiSide}" BorderThickness="0,1,0,0" Padding="20,14">
               <DockPanel>
                 <Button x:Name="Close" DockPanel.Dock="Right" IsCancel="True" MinWidth="74"
-                        Content="Close" ToolTip="Close (Esc)" Style="{StaticResource UiButton}"/>
+                        Content="Close" ToolTip="Close (Esc)" Style="{StaticResource UiQuietButton}"/>
                 <Button x:Name="ViewGallery" DockPanel.Dock="Right" Visibility="Collapsed" Margin="0,0,8,0" Style="{StaticResource UiQuietButton}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE8B9;" Style="{StaticResource ActionIcon}"/>
@@ -71,7 +76,7 @@
               </DockPanel>
             </Border>
         </StackPanel>
-        <Border Style="{StaticResource UiPanelBorder}" Background="{DynamicResource UiField}" Margin="24,0" Padding="24">
+        <Border Style="{StaticResource UiPanelBorder}" Background="{DynamicResource UiPanel}" Margin="18,0" Padding="10">
             <Image x:Name="Preview" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
                    AutomationProperties.Name="Full photo card preview"/>
         </Border>

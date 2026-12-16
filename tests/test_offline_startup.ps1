@@ -137,6 +137,8 @@ foreach ($scriptPath in $launcher, $file) {
     $options = if ($scriptPath -eq $launcher) { @{ClientOnly=$true} } else { @{} }
     try { & $scriptPath @options -StateRoot $PSScriptRoot -OfflineFreeShotCamera -Headless; throw 'Accepted online rotation.' }
     catch { if ($_.Exception.Message -notmatch '^OfflineFreeShotCamera requires') { throw } }
+    try { & $scriptPath @options -StateRoot $PSScriptRoot -OfflinePanShotCamera -Headless; throw 'Accepted online pan.' }
+    catch { if ($_.Exception.Message -notmatch '^OfflinePanShotCamera requires') { throw } }
 }
 $selector = $ast.Find({
     param($node)
@@ -148,6 +150,7 @@ $englishRoot = Join-Path $localState 'localization\en\v80'
 function Set-ManagedLanguageLibrary($Name, $LibraryRoot, $TargetHash, $KnownHashes) {
     if ($Name -ne 'libspsys.so' -or $TargetHash -notin $KnownHashes) { throw 'Unknown target library.' }
     if ($OfflineFreeShotCamera -ne $LibraryRoot.Contains('shot-rotation-v1')) { throw 'Wrong camera release.' }
+    if ($OfflinePanShotCamera -ne $LibraryRoot.Contains('shot-pan-v1')) { throw 'Wrong free camera release.' }
     [PSCustomObject]@{Hash=$TargetHash; Known=$KnownHashes}
 }
 $cameraHashes = @()
@@ -156,13 +159,20 @@ foreach ($English in $false, $true) {
         $Offline = $FixOfflineTutorial = $true
         $FixConnectedResults = $false
         foreach ($IncludeTrainingEvents in $false, $true) {
+            $OfflinePanShotCamera = $false
             $OfflineFreeShotCamera = $true
             $enabled = Set-PauseTextLanguage
             $OfflineFreeShotCamera = $false
+            $OfflinePanShotCamera = $true
+            $pan = Set-PauseTextLanguage
+            $OfflinePanShotCamera = $false
             $disabled = Set-PauseTextLanguage
             if ($enabled.Hash -eq $disabled.Hash -or $enabled.Hash -notin $disabled.Known -or
                 $disabled.Hash -notin $enabled.Known) { throw 'Irreversible rotation option.' }
-            $cameraHashes += $enabled.Hash
+            if ($pan.Hash -eq $disabled.Hash -or $pan.Hash -notin $disabled.Known -or
+                $pan.Hash -notin $enabled.Known -or $enabled.Hash -notin $pan.Known -or
+                $disabled.Hash -notin $pan.Known) { throw 'Irreversible free camera option.' }
+            $cameraHashes += $enabled.Hash, $pan.Hash
         }
         $Offline = $FixOfflineTutorial = $IncludeTrainingEvents = $false
         $FixConnectedResults = $true
@@ -170,4 +180,4 @@ foreach ($English in $false, $true) {
         if ($cameraHashes | Where-Object { $_ -in $connected.Known }) { throw 'Offline Shot camera accepted online.' }
     }
 }
-if (($cameraHashes | Sort-Object -Unique).Count -ne 8) { throw 'Missing Offline Shot camera variant.' }
+if (($cameraHashes | Sort-Object -Unique).Count -ne 16) { throw 'Missing Offline Shot camera variant.' }

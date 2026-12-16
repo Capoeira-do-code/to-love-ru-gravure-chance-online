@@ -24,6 +24,9 @@ internal sealed class SocialHub : IDisposable
         public int level { get; set; }
         public long playSeconds { get; set; }
         public string photoRevision { get; set; }
+        public int avatarId { get; set; }
+        public Dictionary<string, int> avatarCrop { get; set; }
+        public string leaderIcon { get; set; }
         public string name { get; set; }
         public bool admin { get; set; }
         public bool online { get; set; }
@@ -171,6 +174,65 @@ internal sealed class SocialHub : IDisposable
     }
     public long OnlinePlaySeconds { get { return current == null ? 0 : current.me.playSeconds; } }
     public bool IsAdmin { get { return Account != null && current.me.admin; } }
+    internal bool ConnectionFailed { get { return connectionError; } }
+    internal bool NeedsRegistration { get { return needsRegistration; } }
+    internal System.Windows.Media.Imaging.BitmapSource Portrait { get; private set; }
+    private string portraitKey;
+    private DateTime portraitCheck;
+
+    internal System.Windows.Media.Imaging.BitmapSource AccountPicture()
+    {
+        if (Account != null) RefreshPortrait(current.me);
+        return Portrait;
+    }
+
+    private async void RefreshPortrait(Person person)
+    {
+        string id = json.Serialize(new { person.code, person.avatarId, person.avatarCrop, person.leaderIcon });
+        bool legacy = string.IsNullOrEmpty(person.leaderIcon) && person.avatarId == 0;
+        if (portraitKey == id && DateTime.UtcNow < portraitCheck) return;
+        if (portraitKey != id) Portrait = null;
+        portraitKey = id;
+        portraitCheck = legacy ? DateTime.UtcNow.AddSeconds(45) : DateTime.MaxValue;
+        try
+        {
+            object data;
+            // Older servers only include the portrait in Player Club's welcome.
+            if (legacy)
+            {
+                var welcome = await Club("welcome", new { });
+                if (portraitKey != id || !welcome.TryGetValue("me", out data) || data == null) return;
+                var fallback = json.ConvertToType<Person>(data);
+                if (fallback.code != person.code) return;
+                person = fallback;
+            }
+            int character;
+            string icon = person.leaderIcon ?? "";
+            if (!icon.StartsWith("-1:", StringComparison.Ordinal) || !int.TryParse(icon.Substring(3), out character))
+                character = 0;
+            var leader = character > 0 ? ItemIcons.Lookup(-1, character) : null;
+            if (person.avatarId > 0)
+            {
+                var photo = await Club("media", new { id = person.avatarId, thumbnail = true });
+                if (portraitKey == id && photo.TryGetValue("data", out data))
+                    Portrait = ClubPortrait.Decode(data as string, person.avatarCrop);
+            }
+            else if (leader == null && character > 0)
+            {
+                var reply = await Club("icons", new { keys = new[] { icon } });
+                if (portraitKey == id && reply.TryGetValue("icons", out data) && data is Dictionary<string, object> &&
+                    ((Dictionary<string, object>)data).TryGetValue(icon, out data))
+                    Portrait = ClubPortrait.Decode(data as string, null);
+            }
+            else Portrait = leader;
+            if (portraitKey == id && Portrait == null) portraitCheck = DateTime.UtcNow.AddSeconds(15);
+        }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.WriteLine(error);
+            if (portraitKey == id) portraitCheck = DateTime.UtcNow.AddSeconds(10);
+        }
+    }
 
     public event Action InventoryChanged;
     public event Action PhotoCreated;
@@ -898,6 +960,8 @@ internal sealed class SocialHub : IDisposable
 
     private void ClearAccount()
     {
+        portraitKey = null;
+        Portrait = null;
         current = null;
         purchaseRevision = null;
         photoRevision = null;

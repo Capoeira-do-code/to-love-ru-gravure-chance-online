@@ -225,6 +225,12 @@
     $("toast").hidden = false;
     timer = setTimeout(() => ($("toast").hidden = true), 4100);
   }
+  function loading(text) {
+    const loader = D("loading club-loader",D("loader-badge",icon("spark")),
+      E("span","",text),D("loader-track",E("i")));
+    loader.setAttribute("role", "status");
+    return loader;
+  }
   function fail(e) {
     const text = e.message || String(e);
     if (dialog.open) {
@@ -242,7 +248,7 @@
     x.setAttribute("aria-label", "Close dialog");
     const heading = h(name);
     heading.id = "modalHeading";
-    modal.replaceChildren(D("mainhead", heading, x), ...body);
+    modal.replaceChildren(D("mainhead", heading, x), ...body.filter(Boolean));
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
     watch(modal);
@@ -273,6 +279,32 @@
   if (host)
     host.addEventListener("message", (e) => {
       if (typeof e.data.studio === "boolean") return theme(e.data.studio);
+      if (e.data.openScene && club.surface==="studio")
+        return go("studio",e.data.openScene.actor,e.data.openScene.card);
+      if (e.data.scenePanel && club.surface==="editor") return drawEditor(e.data.scenePanel);
+      if (e.data.sceneEdit && club.surface==="studio") return studioView?.edit(e.data.sceneEdit);
+      if (typeof e.data.sceneEditorOpen==="boolean" && club.surface==="studio") {
+        editorOpen=e.data.sceneEditorOpen;
+        return studioView?.button();
+      }
+      if (e.data.confirmClose && club.surface==="advanced") {
+        return confirm("Discard changes?", "Close Advanced without saving your changes?", "Discard", () => {
+          host.postMessage({op:"advancedDraft",params:{dirty:false}});
+          host.postMessage({op:"close"});
+        },"danger");
+      }
+      if (e.data.advancedTab && club.surface==="advanced") {
+        document.querySelectorAll(".manager-nav button")[e.data.advancedTab-1]?.click();
+        return;
+      }
+      if (e.data.offlineSaveChanged && offline) {
+        offlinePhotos.clear();
+        libraryRequest = null;
+        if (!dialog.open && !draft && ["profile","gallery","inventory","activity","localDraws","localEvents","localContests","localGifts","localShop"].includes(screen))
+          go(screen,...lastArgs);
+        return;
+      }
+      if (e.data.openSection && me) return go(e.data.openSection);
       if (e.data.openGallery && me && !offline) return go("gallery");
       if (Number.isInteger(e.data.openChat) && me && !offline) {
         go("chat", e.data.openChat);
@@ -294,7 +326,7 @@
               pending.delete(id);
               reject(Error("The server is taking too long. Refresh before retrying."));
             },
-            op === "profile" || op === "welcome" ? 180000 : 35000,
+            ["profile","welcome","library","pickPortrait","offlineWallet","offlineInventory","storyEpisode","unlockStory","offlineActivities"].includes(op) ? 180000 : 35000,
           );
         pending.set(id, (data) => {
           clearTimeout(timeout);
@@ -323,6 +355,10 @@
     }
     if (op === "profile" && result.inventory)
       result.inventory = result.inventory.filter((item) => ![1, 2, 5].includes(item.id));
+    if (offline && result.inventoryVersion && ["profile", "offlineInventory", "offlineWallet","offlineActivities"].includes(op)) {
+      club.inventoryVersion = result.inventoryVersion;
+      if (op === "profile") club.live = !!result.live;
+    }
     if (result.wallet && me && op !== "welcome" && (op !== "profile" || result.mine)) setWallet(result.wallet);
     if (["shop", "buy", "gems", "claim"].includes(op) && Number.isFinite(result.balance)) {
       const coins = ["shop", "buy"].includes(op);
@@ -482,6 +518,16 @@
       add("gallery", "Gallery");
       add("inventory", "Collection");
       add("activity", "Game log");
+      if (offline) {
+        group("Offline");
+        add("story", "Read story", "note");
+        add("studio", "3D photo mode", "camera");
+        add("localDraws","Gacha","gacha");
+        add("localEvents","Events","calendar");
+        add("localContests","Contests","ranking");
+        add("localShop","Shop","shop");
+        add("localGifts","Inbox","gift");
+      }
       if (!offline) {
         group("Community");
         add("feed", "Feed");
@@ -505,6 +551,7 @@
     }
     group(me ? "Settings" : "Account");
     if (me && !offline) add("privacy", "Privacy");
+    if (offline) add("advanced","Advanced","layers");
     add("settings", "Appearance");
     if (!offline) add("link", host ? "Link browser" : me ? "Account" : "Sign in");
     onlineCount();
@@ -515,9 +562,10 @@
       E("span", "", me ? me.name : "Sign in"),
       me ? E("b", "", "Lv. " + me.level) : "",
     );
+    // go() resets the shared observer before the header icons may have loaded.
+    watch($("funds"));
     watch($("account"));
     $("account").onclick = () => go(me ? "profile" : "link");
-    $("exit").hidden = !host;
     followTab(nav);
   }
   function onlineCount() {
@@ -528,7 +576,7 @@
   // page is open. Refresh the header without dropping a draft or an open dialog.
   let checking = false, checkedAt = 0, walletRevision = 0;
   async function refreshHeader() {
-    if (checking || offline || !me || document.hidden || Date.now()-checkedAt<5000) return;
+    if (checking || offline || club.surface || !me || document.hidden || Date.now()-checkedAt<5000) return;
     checking = true;
     const user = me, version = walletRevision;
     try {
@@ -543,10 +591,10 @@
       club.online = current.online;
       onlineCount();
       if (version === walletRevision && current.wallet) setWallet(current.wallet);
-      const changed = current.me.latestPhoto !== me.latestPhoto;
+      const changed = current.me.latestPhoto !== me.latestPhoto || current.me.latestCard !== me.latestCard;
       if (changed && screen === "gallery" && (dialog.open || draft)) return;
       Object.assign(me, current.me);
-      if (changed && screen === "gallery") await go("gallery");
+      if (changed && screen === "gallery") await go("gallery", main.querySelector(".gallery-view .on")?.dataset.tab);
       const time = main.querySelector("[data-played]");
       if (time && me.playSeconds != null) time.textContent = playTime(me.playSeconds);
     } catch {
@@ -562,12 +610,18 @@
     checkedAt = Date.now();
     me = w.me;
     offline = !!w.offline;
+    document.body.classList.toggle("offline", offline);
     suit = !!w.baseSuit;
     if (host) theme(!!w.studio);
     if (w.wallet) setWallet(w.wallet);
-    navigation();
+    if (!w.surface) navigation();
   }
   function route() {
+    if (club.surface==="editor") return drawEditor(club.panel);
+    if (club.surface==="studio") return go("studio",club.actor,club.card);
+    if (club.surface==="story") return go("story");
+    if (club.surface==="advanced") return go("advanced");
+    if (offline && club.openSection) return go(club.openSection);
     if (!host && location.hash) {
       const m = location.hash.match(/^#(profile|group|photo)\/([0-9]{1,10})$/);
       if (m) return go(m[1], Number(m[2]));
@@ -577,15 +631,45 @@
     return go(club.openShop && me ? "shop" : me ? "profile" : "people");
   }
   async function start() {
+    main.replaceChildren(loading(({story:"Opening Read story…",advanced:"Opening advanced settings…",studio:"Opening 3D photo mode…"})[document.body.dataset.surface] || "Opening Player Club…"));
     try {
       await welcome();
       await route();
+      if (offline && club.delivery && !dialog.open) localActivities().welcome(club.delivery);
     } catch (e) {
       main.replaceChildren(D("panel stack", h("Player Club"), D("wrap", e.message), B("Retry", start)));
     }
   }
+  async function chooseActor() {
+    menu(false);
+    const profile = await api("profile");
+    const actors = profile.characters || [];
+    if (!actors.length) throw Error("No characters found. Reload your offline save.");
+    const grid = D("actor-picker");
+    for (const actor of actors) {
+      const portrait = art(-1,actor.id,"lg");
+      const button = B(D("actor-option",portrait,E("b","",actor.name)), async () => {
+        await api("openLibrary",{page:"studio",actor:actor.id,card:0});
+        dialog.close();
+      },"actor-choice");
+      button.dataset.actor=actor.id;
+      grid.append(button);
+    }
+    show("3D photo mode", hint("Choose a character to open a new scene."),grid);
+  }
   async function go(where, ...args) {
+    if (offline && host && !club.surface && (where === "pickCharacter" || (where === "studio" && !args[0] && !args[1]))) {
+      if (!screen) await go("profile");
+      return chooseActor().catch(fail);
+    }
+    if (host && !club.surface && (where==="studio" || (offline && (where==="story" || where==="advanced")))) {
+      menu(false);
+      if(where==="advanced") return api("openLibrary",{page:where,section:args[0] || 0});
+      return api("openLibrary",{page:where,actor:args[0] || 0,card:args[1] || 0});
+    }
     if (draft && !window.confirm("Discard your unsaved changes?")) return;
+    studioView?.dispose();
+    studioView=null;
     dismissActions?.();
     menu(false);
     draft = false;
@@ -601,16 +685,24 @@
     observer.disconnect();
     queue.clear();
     photoQueue.clear();
-    navigation();
+    if (!club.surface) navigation();
     window.scrollTo(0, 0);
     if (!host) {
       const hash = (where === "profile" || where === "group" || where === "photo") && args[0] ? "#" + where + "/" + args[0] : "";
       history.replaceState(where === "photo" ? history.state : null, "", location.pathname + hash);
     }
-    main.replaceChildren(D("loading", "Loading…"));
+    main.replaceChildren(loading(where === "story" ? "Loading story…" : where === "studio" ? "Preparing scene…" : "Loading…"));
     try {
       const view = await {
         profile,
+        story: readStory,
+        studio: photoStudio,
+        localDraws: () => localActivities().page("draws"),
+        localEvents: () => localActivities().page("events"),
+        localContests: () => localActivities().page("contests"),
+        localGifts: () => localActivities().page("inbox"),
+        localShop: () => localActivities().page("shop"),
+        advanced: () => localActivities().editor(club.section),
         photo: photoPage,
         gallery,
         inventory,
@@ -651,7 +743,8 @@
   function avatar(p, big = false) {
     const a = D(big ? "avatar big" : "avatar", Array.from(p.name || "♥")[0].toUpperCase());
     a.dataset.theme = themes[(p.code || 0) % themes.length];
-    if (p.avatarId) {
+    if (offline && p.localPicture) image(a, "data:image/jpeg;base64," + p.localPicture);
+    else if (p.avatarId) {
       a.dataset.photo = JSON.stringify({ code: p.code, id: p.avatarId, thumbnail: true });
       applyCrop(a, p.avatarCrop);
     } else if (p.leaderIcon) a.dataset.icon = p.leaderIcon;
@@ -722,8 +815,6 @@
   }
   function theme(studio) {
     document.body.classList.toggle("studio", studio);
-    $("appearance").title = studio ? "Switch to Sakura (dark)" : "Switch to Studio (light)";
-    $("appearance").setAttribute("aria-label", $("appearance").title);
     document.querySelectorAll("[data-studio]").forEach((el) => {
       const current = el.dataset.studio === String(studio);
       el.classList.toggle("on", current);
@@ -745,7 +836,7 @@
     const a = {...p.person, avatarId:p.page.avatarId, avatarCrop:p.page.avatarCrop};
     const q = p.progress, own = p.mine && !offline;
     const portrait = avatar(a, true);
-    if (!p.page.avatarId && p.characters?.length) {
+    if (!p.page.avatarId && !a.localPicture && p.characters?.length) {
       const leader = p.cards?.find((c) => c.leader)?.characterId || p.characters[0].id;
       portrait.dataset.icon = "-1:" + leader;
       if (!editor && p.mine && !$("account").querySelector("[data-photo]")) {
@@ -755,19 +846,21 @@
       }
     }
     const choose = key => choosePhoto(p,key,editor?.onCrop);
-    const change = B("", () => choose("avatar"), "edit-picture", "camera");
+    const change = B("", () => offline ? editLocal(p) : choose("avatar"), "edit-picture", "camera");
     change.title = "Change profile picture";
     change.setAttribute("aria-label", change.title);
     const played = E("span","",playTime(q?.playSeconds || 0));
     if (p.mine && !offline) played.dataset.played = "";
     const banner = D("banner profile-banner",
-      D("portrait-wrap", portrait, own ? change : null),
+      D("portrait-wrap", portrait, p.mine ? change : null),
       D("grow",
         row(h(a.name, 1), q ? E("span", "rank", "Lv. " + q.level) : null),
         D("bio",p.page.bio),
         D("identity", D(a.online ? "dot live" : "dot"), offline ? "Offline save" : a.online ? "Online" : "Offline",
           q?.playSeconds != null ? row(icon("clock"), played) : null,
-          !offline ? B("ID " + a.code, () => copyText(String(a.code)), "code", "link") : null)),
+          !offline ? B("ID " + a.code, () => copyText(String(a.code)), "code", "link") : null,
+          own && !editor ? photoCardsButton() : null)),
+      offline ? B("Edit profile", () => editLocal(p), "btn", "edit") :
       own ? B("Change cover", () => choose("wallpaper"), "btn", "image")
           : friendship(a, () => go("profile", a.code)));
     banner.dataset.theme = p.page.theme || "sakura";
@@ -780,9 +873,18 @@
       banner.prepend(cover);
     }
     const hero = D("hero", banner);
-    if (q && !editor) hero.append(D("stats",
-      stat("Energy", q.energy, q.maxEnergy, "green"), stat("EXP", q.xp, q.nextXp, "blue"),
-      stat("Stages", q.cleared, q.totalStages)));
+    if (q && !editor) {
+      if (offline) {
+        const shortcut = (page, glyph, name, info) => B(D("local-shortcut", icon(glyph),
+          D("", E("b","",name), hint(info)), icon("arrow")), () => go(page), "local-link");
+        hero.append(D("local-links",
+          shortcut("story", "note", "Read story", money(q.cleared) + " stages cleared"),
+          shortcut("studio", "camera", "3D photo mode", money(p.characters?.length) + " characters"),
+          shortcut("gallery", "gallery", "My photo cards", money(albumRows(p).length) + " saved")));
+      } else hero.append(D("stats",
+        stat("Energy", q.energy, q.maxEnergy, "green"), stat("EXP", q.xp, q.nextXp, "blue"),
+        stat("Stages", q.cleared, q.totalStages)));
+    }
     return hero;
   }
   function setWallet(value) {
@@ -795,15 +897,76 @@
   function wallet(w, interactive = false) {
     const balance = (kind, name, id, action) => {
       const canBuy = interactive && !offline && me;
-      const a = E(canBuy ? "button" : "div", "balance " + kind,
-        art(0, id, "currency"), E("b", "", money(w[kind])), kind === "points" ? "FP" : canBuy ? icon("plus") : null);
-      a.title = canBuy ? { coins: "Get coins", gems: "Gem Shop", points: "Friend Points" }[kind] : name;
-      a.setAttribute("aria-label", name + " " + money(w[kind]) + (canBuy ? " · " + a.title : ""));
-      if (canBuy) a.onclick = action;
+      const canAdd = interactive && offline && host && !club.surface;
+      const a = E(canBuy || canAdd ? "button" : "div", "balance " + kind,
+        art(0, id, "currency"), E("b", "", money(w[kind])), kind === "points" ? "FP" : null,
+        canAdd || (canBuy && kind !== "points") ? icon("plus") : null);
+      a.title = canAdd ? "Add " + (kind === "points" ? name : kind) :
+        canBuy ? { coins: "Get coins", gems: "Gem Shop", points: "Friend Points" }[kind] : name;
+      a.setAttribute("aria-label", name + " " + money(w[kind]) + (canBuy || canAdd ? " · " + a.title : ""));
+      if (canAdd) {
+        a.setAttribute("aria-haspopup", "dialog");
+        a.onclick = () => addOfflineCurrency(w, kind, id, a.title);
+      } else if (canBuy) a.onclick = action;
       return a;
     };
     return D("wallet", balance("coins", "Coins", 1, () => go("coins")),
       balance("gems", "Gems", 5, () => go("shop", "gems")), balance("points", "Friend Points", 2, () => go("gacha")));
+  }
+
+  function addOfflineCurrency(wallet, currency, id, title) {
+    const balance = wallet[currency], version = club.inventoryVersion;
+    const max = 999999999 - balance, unit = currency === "points" ? "FP" : currency;
+    const summary = D("piece-title", art(0, id, "lg"), D("grow",
+      hint("Offline balance"), h(money(balance) + " " + unit, 3)));
+    const close = B("Close", () => dialog.close());
+    const blocked = currency === "gems" && wallet.infiniteGems
+      ? "Infinite gems are active. Turn them off in the offline Gem Shop to add gems manually."
+      : max <= 0 ? "You already have the maximum balance of " + money(balance) + " " + unit + "."
+      : !version ? "Reload the offline save to update this balance." : null;
+    if (blocked) {
+      show(title, D("piece-editor wallet-edit", summary, D("wrap", blocked),
+        D("piece-actions", refreshLocal(club), D("grow"), close)));
+      return;
+    }
+    const amount = exchangeAmount("Amount to add", max, 1, true);
+    const input = amount.node.querySelector("input");
+    const result = E("b", "wallet-result");
+    result.setAttribute("aria-live", "polite");
+    const cancel = B("Cancel", () => dialog.close());
+    const apply = B("Add " + unit, async () => {
+      const count = amount.quantity();
+      if (!count) return;
+      const preventClose = e => e.preventDefault();
+      dialog.addEventListener("cancel", preventClose);
+      const controls = modal.querySelectorAll("button,input");
+      controls.forEach(b => b.disabled = true);
+      apply.textContent = "Saving…";
+      try {
+        const saved = await api("offlineWallet", {currency, amount: count, balance, version});
+        dialog.close();
+        toast("Offline balance · " + money(saved.wallet[currency]) + " " + unit);
+      } catch (error) {
+        show(title, D("piece-editor wallet-edit", summary, D("wrap", error.message),
+          D("piece-actions", refreshLocal(club), D("grow"), close)));
+      } finally {
+        dialog.removeEventListener("cancel", preventClose);
+      }
+    }, "btn primary angle", "plus");
+    amount.listen(() => {
+      const n = amount.quantity();
+      apply.disabled = !n;
+      result.textContent = n ? money(balance + n) + " " + unit : "—";
+    });
+    input.oninput();
+    input.onkeydown = e => { if (e.key === "Enter") apply.click(); };
+    show(title, D("piece-editor wallet-edit", summary,
+      D("piece-quantity", D("row apart", E("b", "", "Amount to add"), hint("Max " + money(max))), amount.node),
+      D("row apart", "Balance after", result),
+      hint(club.live ? "Open a shop in the offline game once before adding funds." : "Available in the game on your next offline launch."),
+      D("piece-actions", D("grow"), cancel, apply)));
+    input.focus();
+    input.select();
   }
 
   function applyCrop(el, crop = {}) {
@@ -887,8 +1050,9 @@
   }
 
   function tabCount(p, k) {
-    return k === "gallery" && !offline
-      ? p[k].filter(a => !a.hasPhoto).length + (p.photos?.length || 0) : p[k].length;
+    if (k !== "gallery") return p[k].length;
+    if (offline) return p.gallery.filter(a => a.id > 0).length;
+    return p.gallery.filter(a => !a.hasPhoto || (p.mine && !a.photoId)).length + (p.photos?.length || 0);
   }
   function tabs(p, first, includeFeed = false) {
     if (p.photos && !p.gallery) p.gallery = [];
@@ -963,10 +1127,528 @@
     else body.append(D("empty", "This player keeps their collection private."));
     return root;
   }
+  function refreshLocal(p) {
+    return B(p.live ? "Refresh game" : "Reload save", async () => {
+      const current = place;
+      await api("reloadLocal");
+      offlinePhotos.clear();
+      libraryRequest = null;
+      await welcome();
+      if (current === place) await go(screen, ...lastArgs);
+    }, "btn", "refresh");
+  }
+  function localActivities() {
+    if (!host || !offline || (club.surface && club.surface!=="advanced") || !window.ClubActivities) throw Error("Open your offline Club.");
+    return window.ClubActivities({api,D,E,B,h,hint,icon,art,row,tag,pick,field,watch,loading,go,show,
+      toast,fail,money,dialog,modal,albumRows,label,itemBadge,when,iconButton,viewCard,confirm,dirty:value=>{
+        if (draft!==value) host.postMessage({op:"advancedDraft",params:{dirty:value}});
+        draft=value;
+      }});
+  }
+  function editLocal(p) {
+    const name=field("Display name","text",24), bio=E("textarea");
+    name.value=p.person.name;
+    bio.maxLength=180;
+    bio.rows=2;
+    bio.value=p.page.bio || "";
+    bio.placeholder="A little about you";
+    bio.setAttribute("aria-label","Bio");
+    const preview=D("portrait-wrap",avatar(p.person,true));
+    const sample=D("local-sample", preview, D("grow",h(name.value),hint("Offline profile")));
+    const nameCount=hint(""), bioCount=hint("");
+    let picture="keep", theme=p.page.theme || "ocean";
+    const choices=D("local-colors");
+    function paintTheme(value) {
+      sample.dataset.theme=theme=value;
+      for (const b of choices.children) b.setAttribute("aria-pressed",b.dataset.theme===theme);
+    }
+    for (const t of themes) {
+      const b=iconButton(t[0].toUpperCase()+t.slice(1),"check",()=>paintTheme(t),"local-color");
+      b.dataset.theme=t;
+      choices.append(b);
+    }
+    paintTheme(theme);
+    const choose=B("Choose from PC",async () => {
+      const result=await api("pickPortrait");
+      if (result.picture && preview.isConnected) {
+        picture="picked";
+        preview.replaceChildren(avatar({...p.person,localPicture:result.picture},true));
+      }
+    },"btn","image");
+    const remove=B("Use team leader",()=>{
+      picture="remove";
+      preview.replaceChildren(avatar({...p.person,localPicture:null},true));
+      watch(preview);
+    },"btn","undo");
+    const save=B("Save profile",async () => {
+      if (!name.value.trim()) { name.focus(); throw Error("Enter a display name."); }
+      await api("saveLocalProfile",{name:name.value, bio:bio.value, theme, picture});
+      await welcome();
+      await go("profile");
+      toast("Profile saved · Your name applies on the next offline launch.");
+    },"btn primary angle","check");
+    name.oninput=()=>{
+      const text=name.value.trim(), bytes=new TextEncoder().encode(text).length;
+      sample.querySelector("h2").textContent=text || "Offline";
+      nameCount.textContent=bytes>40 ? "Use up to 40 UTF-8 bytes" : name.value.length+" / 24";
+      name.setAttribute("aria-invalid",bytes>40);
+      save.disabled=!text || bytes>40;
+    };
+    bio.oninput=()=>bioCount.textContent=bio.value.length+" / 180";
+    name.oninput(); bio.oninput();
+    const profilePanel=D("local-panel",sample,row(choose,remove),
+      E("label","local-field",D("row apart","Display name",nameCount),name),
+      E("label","local-field",D("row apart","Bio",bioCount),bio),
+      D("row apart",E("b","","Profile color"),choices),
+      hint("Your name updates in the game on the next offline launch. Your photo and bio stay in Player Club."),
+      D("piece-actions",B("Advanced",()=>go("advanced"),"btn","layers"),D("grow"),B("Cancel",()=>dialog.close()),save));
+    show("Edit offline profile",D("local-editor",profilePanel));
+  }
+
+  // Keep the illustrated library in this WebView only. Navigation must never
+  // invoke the game's progress/skip commands or publish an image.
+  let libraryRequest, storyCategory = 1, storySearch = "";
+  const storyLines = new Map();
+  function localLibrary() {
+    if (!offline || !host) throw Error("Open your offline profile in the launcher.");
+    if (!libraryRequest) libraryRequest = api("library").catch(error => {
+      libraryRequest = null;
+      throw error;
+    });
+    return libraryRequest;
+  }
+  async function portraitStage(lib) {
+    const cast = D("story-cast"), view = D("local-stage",cast);
+    cast.setAttribute("aria-hidden", "true");
+    const figures = new Map(), images = new Map();
+    let scene;
+    // Decode once per episode. A line change must never briefly show the
+    // pose's default expression while waiting for the scripted one.
+    await Promise.all(Object.entries(lib.portraits || {}).map(async ([name,entry]) => {
+      const data = Array.isArray(entry) ? entry[0] : entry;
+      if (!data) return;
+      const img = E("img");
+      img.src = "data:image/png;base64," + data;
+      await img.decode();
+      images.set(name,img);
+    }));
+    function figure(code, slot) {
+      // Reuse a single canvas per occupied position, even for long episodes.
+      const actor = figures.get(slot) || E("canvas","story-figure");
+      if (actor.dataset.code === String(code)) return actor;
+      const model = lib.figures?.[code];
+      const base = images.get(model?.base ?? String(code));
+      if (!base) return null;
+      actor.dataset.code = code;
+      actor.dataset.slot = slot;
+      actor.width = base.naturalWidth;
+      actor.height = base.naturalHeight;
+      const ctx = actor.getContext("2d");
+      ctx.drawImage(base,0,0);
+      // Compose at the PNG's native resolution. Independently scaling
+      // the face strips in CSS rounds their edges at different pixels.
+      for (const part of [model?.eye,model?.mouth]) {
+        const img = images.get(part?.src);
+        if (!img) continue;
+        ctx.drawImage(img, 0, part.offset, img.naturalWidth, part.crop,
+          Math.round(part.left * actor.width), Math.round(part.top * actor.height),
+          Math.round(part.width * actor.width), Math.round(part.height * actor.height));
+      }
+      figures.set(slot,actor);
+      return actor;
+    }
+    function render(line) {
+      const actors = line.actors ?? (line.character ? [{code:line.character,slot:1}] : []);
+      const children = [];
+      for (const {code,slot} of actors) {
+        const actor = figure(code,slot);
+        if (!actor) continue;
+        children.push(actor);
+      }
+      if (children.length !== cast.childElementCount || children.some((n,i)=>n !== cast.children[i]))
+        cast.replaceChildren(...children);
+      const background = lib.backgrounds[line.background];
+      if (background && scene !== background) {
+        view.style.backgroundImage = "url(data:image/jpeg;base64," + background + ")";
+        scene = background;
+      }
+    }
+    return {view, render};
+  }
+  const storyGroups = {1:"Main story", 2:"Side stories", 5:"Events"};
+  function storySelector(lib) {
+    const episodes = [...lib.scenes,...(lib.lockedScenes || [])].sort((a,b)=>a.id-b.id);
+    const grid = D("story-shelf"), tabs = D("story-groups");
+    const search = field("Find an episode", "search", 80);
+    const update = B("Refresh", () => go("story"), "btn", "refresh");
+    const heading = title("Read story", update, club.surface ? null : B("Profile",()=>go("profile"),"btn","back"));
+    if (!episodes.length) return [heading, D("empty", "Play offline to unlock your first episode.")];
+    if (!episodes.some(s => s.category === storyCategory)) storyCategory = episodes[0].category;
+    search.value = storySearch;
+    function paint() {
+      for (const button of tabs.children)
+        button.setAttribute("aria-pressed", Number(button.dataset.category) === storyCategory);
+      grid.replaceChildren();
+      const term = storySearch.trim().toLowerCase();
+      for (const episode of episodes) {
+        if (episode.category !== storyCategory || !episode.title.toLowerCase().includes(term)) continue;
+        const index = storyLines.get(episode.id) || 0;
+        const scene = D("story-cover");
+        // The introduction opens on a short transition before the first location.
+        const cover = episode.cover ?? episode.lines?.find(l => l.background < 77)?.background ?? episode.lines?.[0]?.background;
+        const background = lib.backgrounds[cover];
+        if (background) {
+          const image = E("img");
+          image.alt = "";
+          image.loading = "lazy";
+          image.src = "data:image/jpeg;base64," + background;
+          scene.append(image);
+        }
+        scene.append(E("span", "", episode.locked ? "Locked" : index ? "Continue" : episode.completed ? "Cleared" : "Available"));
+        const length = episode.lineCount ?? episode.lines?.length;
+        const detail = episode.locked ? "Unlock for reading" :
+          index ? "Line " + (index + 1) + " of " + length : length + (length === 1 ? " line" : " lines");
+        const open = () => episode.locked ? confirm("Unlock episode?",
+          "Unlock “" + episode.title + "” in this reader. Your quest progress and rewards will stay the same.",
+          "Unlock", () => go("story", episode.id, true)) : go("story", episode.id);
+        const button = B("", open, "story-episode");
+        button.dataset.episode = episode.id;
+        if (episode.locked) {
+          button.classList.add("locked");
+          button.setAttribute("aria-haspopup","dialog");
+          button.oncontextmenu = e => { e.preventDefault(); open(); };
+          button.onkeydown = e => {
+            if (e.key==="ContextMenu" || (e.shiftKey && e.key==="F10")) { e.preventDefault(); open(); }
+          };
+        }
+        button.append(scene, D("story-caption", D("grow", E("b","",episode.title), hint(detail)), icon(episode.locked ? "privacy" : "arrow")));
+        grid.append(button);
+      }
+      if (!grid.childElementCount) grid.append(D("empty", "No episodes match your search."));
+    }
+    for (const [id, name] of Object.entries(storyGroups)) {
+      const count = episodes.filter(s => s.category === Number(id)).length;
+      if (!count) continue;
+      const button = B(name, () => {
+        storyCategory = Number(id);
+        search.value = storySearch = "";
+        paint();
+      });
+      button.dataset.category = id;
+      button.append(E("span","tab-count",money(count)));
+      tabs.append(button);
+    }
+    search.oninput = () => { storySearch = search.value; paint(); };
+    paint();
+    const total = lib.totalScenes || episodes.length;
+    const summary = D("story-summary", h("Choose an episode"),
+      E("span", "", lib.scenes.length + " of " + total + " unlocked"));
+    return [heading, D("story-library", summary,
+      hint(lib.scenes.length === total ? "Reading here keeps your quest progress unchanged." :
+        "Complete quests or right-click a locked episode to unlock it here. Reader unlocks leave quest progress unchanged."),
+      episodes.length > 1 ? D("row apart", tabs, D("searchfield", icon("search"), search)) : null, grid)];
+  }
+  async function readStory(id, unlock=false) {
+    // Re-entering from the launcher or navigation refreshes live progress.
+    // Inside the reader, reuse the same filtered response when going back.
+    if (id == null) libraryRequest = null;
+    if (Number.isInteger(id)) main.replaceChildren(loading("Opening episode…"));
+    const library = await localLibrary();
+    const metadata = (unlock ? library.lockedScenes : library.scenes)?.find(s => s.id === id);
+    if (!metadata) return storySelector(library);
+    const lib = !unlock && metadata.lines ? library : await api(unlock ? "unlockStory" : "storyEpisode", {id});
+    const episode = lib.scenes?.find(s => s.id === id);
+    if (!episode?.lines?.length) throw Error("The selected episode is unavailable.");
+    if (unlock) {
+      library.lockedScenes = library.lockedScenes.filter(s => s.id !== id);
+      library.scenes.push({...metadata,locked:false,lineCount:episode.lines.length});
+    }
+    const lines = episode.lines;
+    let line = Math.min(storyLines.get(id) || 0, lines.length - 1);
+    const {view,render} = await portraitStage(lib);
+    const speaker = E("b"), text = E("p"), step = E("span");
+    const box = D("novel-text",speaker,text);
+    box.setAttribute("aria-live","polite");
+    const prev = B("Back",()=>move(-1),"btn","back");
+    const next = B("",()=>move(1),"btn primary");
+    const progress = E("progress");
+    const restart = iconButton("Restart episode","undo",()=>{ line=0; paint(); });
+    function paint() {
+      const current = lines[line], last = line === lines.length-1;
+      storyLines.set(id, line);
+      step.textContent = (line+1) + " / " + lines.length;
+      progress.max = lines.length;
+      progress.value = line+1;
+      progress.setAttribute("aria-label","Dialogue " + step.textContent);
+      prev.disabled = line === 0;
+      next.replaceChildren(last ? "Finish" : "Next", icon("arrow"));
+      speaker.textContent = current.speaker || episode.title;
+      text.textContent = current.text;
+      box.scrollTop = 0;
+      render(current);
+    }
+    function move(delta) {
+      if (line + delta < 0) return;
+      if (line + delta >= lines.length) {
+        storyLines.delete(id);
+        return go("story","episodes");
+      }
+      line += delta;
+      paint();
+    }
+    view.classList.add("novel-stage");
+    view.append(box);
+    view.onclick = () => move(1);
+    view.tabIndex = 0;
+    view.setAttribute("aria-label","Next line. Use left and right arrows to read.");
+    view.onkeydown = e => {
+      if (["Enter"," "].includes(e.key)) { e.preventDefault(); move(1); }
+    };
+    paint();
+    return [club.surface ? null : title("Read story", B("Profile",()=>go("profile"),"btn","back")),
+      D("novel",D("novel-chooser", B("Episodes",()=>go("story","episodes"),"btn","back"),
+        E("b","story-reading-title",episode.title),restart),view,progress,
+        D("novel-controls",prev,step,next))];
+  }
+  document.addEventListener("keydown", e => {
+    if (!offline || screen !== "story" || dialog.open || e.altKey || e.ctrlKey ||
+        !$("shade").hidden || e.target.closest("select, input, textarea")) return;
+    const direction = {ArrowLeft:"first",ArrowRight:"last"}[e.key];
+    if (direction) {
+      e.preventDefault();
+      main.querySelector(".novel-controls button:" + direction + "-child")?.click();
+    }
+  });
+  let studioView, editorOpen=false;
+  const sceneFields = {
+    actor:["Character",-1,"profile"],outfit:["Outfit",1,"shirt"],pose:["Pose",3,"camera"],
+    face:["Expression",null,"profile"],background:["Backdrop",5,"image"],prop:["Accessory",6,"gift"]
+  };
+  function itemBadge(rank) {
+    return rank ? tag(rarityLabel(rank),"rarity rank-"+rank) : null;
+  }
+  // The preview owns the selection. The dock has no copy of the game save,
+  // only the choices valid for the current character and card.
+  function drawEditor(panel) {
+    if (!panel) return;
+    main.dataset.page="editor";
+    document.body.dataset.page="editor";
+    const change=(field,choice=0)=>api("changeScene",{field,choice});
+    const {fields,values}=panel;
+    const previous=club.panel;
+    club.panel=panel;
+    const current=main.querySelector(".scene-frame input");
+    if (current && previous && panel.card===previous.card &&
+        Object.keys(sceneFields).every(k=>values[k]===previous.values[k])) {
+      current.max=panel.end;
+      if (!current.matches(":active")) current.value=values.frame;
+      current.oninput();
+      return;
+    }
+    if (dialog.open) dialog.close();
+    const header=D("scene-editor-heading",h("Scene editor",2),hint(panel.card ? "Previewing card #"+panel.card : "Preview only"));
+    const form=D("scene-form");
+    for (const [key,[title,kind,glyph]] of Object.entries(sceneFields)) {
+      const list=fields[key], selected=list.find(item=>item.id===values[key]);
+      function option(item) {
+        return D("scene-choice",kind!=null && item.id ? art(kind,item.id,"sm") : icon(glyph),
+          E("span","grow",item.name),itemBadge(item.rank));
+      }
+      function picker() {
+        const choices=D("scene-list"), search=field("Search "+title.toLowerCase(),"search",80);
+        function filter() {
+          const term=search.value.toLowerCase().trim();
+          choices.replaceChildren();
+          for (const item of list) {
+            if (term && ![item.name,item.id,item.rank ? rarityLabel(item.rank) : ""]
+              .some(s=>String(s).toLowerCase().includes(term))) continue;
+            const button=B(option(item),async()=>{
+              await change(key,item.id);
+              dialog.close();
+            },"scene-option");
+            button.dataset.choice=item.id;
+            button.title=item.name;
+            button.setAttribute("aria-pressed",selected===item);
+            if (selected===item) button.append(icon("check"));
+            choices.append(button);
+          }
+          if (!choices.childElementCount) choices.append(hint("Nothing matches this search."));
+          watch(choices);
+        }
+        search.oninput=filter;
+        show(title,list.length>8 ? D("searchfield",icon("search"),search) : null,choices);
+        filter();
+        if (list.length>8) {
+          search.focus();
+          choices.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:"nearest"});
+        }
+      }
+      const button=B(option(selected),picker,"scene-pick");
+      button.append(icon("arrow"));
+      button.dataset.field=key;
+      button.title=selected.name;
+      button.setAttribute("aria-label",title+" · "+selected.name);
+      form.append(D("scene-field",E("b","",title),button));
+      if (key==="pose") {
+        const frame=field("Pose frame","range"), counter=E("span","frame-index");
+        frame.min=0; frame.step=1; frame.max=panel.end; frame.value=values.frame;
+        frame.oninput=()=>counter.textContent=frame.value+" / "+frame.max;
+        frame.oninput();
+        frame.onchange=()=>change("frame",Number(frame.value)).catch(fail);
+        form.append(E("label","scene-frame",D("row apart","Pose frame",counter),frame));
+      }
+    }
+    const reset=B(panel.card?"Restore card":"Reset scene",()=>change("restore"),"btn primary angle","undo");
+    main.replaceChildren(header,form,reset);
+    watch();
+  }
+  async function photoStudio(id, cardId) {
+    if ((!offline && !club.personalCard) || !window.ClubScene)
+      throw Error("Open 3D photo mode in the launcher.");
+    const p=await api("profile");
+    const card=cardId && p.cards?.find(c=>c.id===cardId), saved=card?.scene;
+    if (cardId && !card) throw Error("This photo card is no longer available. Reload the collection.");
+    const canvas=E("canvas","scene-canvas");
+    canvas.tabIndex=0;
+    canvas.setAttribute("aria-label","3D character. Drag to rotate, right-drag to pan, scroll to zoom.");
+    const status=D("scene-status","Loading 3D scene…");
+    const stage=D("scene-preview",canvas,status);
+    if (card && Number.isFinite(saved?.camera_pos_x)) {
+      stage.classList.add("card-frame");
+      const crop=B("Full view",()=>{
+        const framed=stage.classList.toggle("card-frame");
+        crop.textContent=framed?"Full view":"Card frame";
+      },"btn");
+      stage.append(D("scene-crop",crop));
+    }
+    const none={id:0,name:"None"};
+    const variants=(kind,selected)=>(p.equipment || []).filter(item=>
+      item.kind===kind && (item.count>0 || item.id===selected));
+    const actors=p.characters;
+    const outfits=variants(1,card?.outfit), poses=variants(3,card?.pose);
+    let fields, values, render, center, placement, end=0, serial=0;
+    function selected(key) { return fields[key].find(a=>a.id===values[key]); }
+    function wardrobe(actor,restore) {
+      const old=selected("outfit"), lastPose=selected("pose");
+      const pieces=outfits.filter(a=>a.characterId===actor);
+      const options=poses.filter(a=>a.id<1000 || Math.floor(a.id/1000)===actor);
+      const current=actors.find(a=>a.id===actor);
+      const defaultPiece=pieces.find(a=>current?.outfit && (a.id===current.outfit || a.instance===current.outfit))
+        || pieces.find(a=>a.starter) || pieces[0] || none;
+      values.actor=actor;
+      fields.outfit=[{...none,name:"None · Gym uniform",model:3,color:0},...pieces];
+      fields.pose=[{...none,name:"None · Idle"},...options];
+      if (restore) {
+        values.outfit=card?.outfit || pieces.find(a=>a.starter)?.id || defaultPiece.id;
+        values.pose=card?.pose || 0;
+      } else {
+        // IDs include the wearer. Preserve the same model and colour, then
+        // the same motion (including another character's equivalent pose).
+        const garment=old?.model && (pieces.find(a=>a.model===old.model && a.color===old.color) ||
+          pieces.find(a=>a.model===old.model));
+        values.outfit=old?.id ? (garment || defaultPiece).id : 0;
+        const matching=lastPose?.id && (options.find(a=>a.id===lastPose.id) ||
+          (lastPose.motion!=null && options.find(a=>a.motion===lastPose.motion)));
+        values.pose=matching?.id || 0;
+        if (!matching && lastPose?.id) values.frame=0;
+      }
+    }
+    function defaults() {
+      fields={actor:actors,outfit:[],pose:[],
+        face:[{...none,name:"None · Neutral"},...Array.from({length:5},(_,i)=>({id:i+1,name:"Expression "+(i+1)}))],
+        background:[none,...variants(5,card?.background)],prop:[none,...variants(6,card?.accessory)]};
+      values={background:card ? card.background : 2,prop:card?.accessory || 0,
+        face:saved ? 1+(saved.expression_motion || 0) : 0,frame:saved?.pose_play_time || 0};
+      wardrobe(card?.characterId || actors.find(a=>a.id===Number(id))?.id || actors[0].id,true);
+      for (const key of Object.keys(fields)) if (!selected(key)) values[key]=fields[key][0].id;
+      placement=saved;
+    }
+    function state() {
+      const options={};
+      for (const [key,list] of Object.entries(fields))
+        options[key]=list.map(a=>({id:a.id,name:label(a),rank:a.rarity||0}));
+      return {card:card?.id||0,fields:options,values:{...values},end};
+    }
+    function animation(motion) {
+      if (!motion) return "wait00";
+      const code=["gs","gscp","gsup","os"][Math.floor(motion/1000)];
+      return code + String(motion%1000).padStart(2,"0");
+    }
+    const caption=D("scene-caption");
+    const toggle=B("",async()=>{
+      editorOpen=(await api("editScene",state())).opened;
+      button();
+    },"btn primary angle");
+    function button() {
+      toggle.setAttribute("aria-expanded",editorOpen);
+      toggle.replaceChildren(icon("edit"),editorOpen?"Hide editor":"Edit scene");
+    }
+    const reset=iconButton("Restore original scene","undo",()=>edit({field:"restore"}),"btn");
+    function sync() {
+      caption.replaceChildren(h(selected("actor").name,2));
+      if (selected("outfit").rarity) caption.append(itemBadge(selected("outfit").rarity));
+      if (card) caption.append(E("span","pill","Card #"+card.id));
+      if (editorOpen) api("syncScene",state()).catch(fail);
+    }
+    async function paint(refit=false) {
+      const request=++serial;
+      status.textContent="Loading 3D scene…";
+      status.hidden=false;
+      try {
+        if (!render) render=window.ClubScene.create(canvas,asset=>api("sceneAsset",{asset}));
+        const access=selected("prop");
+        const result=await render.load({actor:values.actor,outfit:selected("outfit"),
+          pose:animation(selected("pose").motion),background:selected("background").model || 0,
+          expression:values.face || 1,prop:access.model,
+          frame:values.frame,scene:placement},refit);
+        if (request!==serial || !result) return;
+        end=Math.floor(result.end);
+        values.frame=Math.min(values.frame,end);
+        center=result.center;
+        status.hidden=true;
+      } catch(error) {
+        if (request!==serial) return;
+        status.replaceChildren(hint(error.message), B("Retry",()=>paint(true),"btn","refresh"));
+      }
+      sync();
+    }
+    function edit({field,choice}) {
+      if (field==="restore") defaults();
+      else if (field==="frame") values.frame=Math.min(end,choice);
+      else {
+        if(!fields[field]?.some(a=>a.id===choice)) return;
+        if(field==="actor") wardrobe(choice,false);
+        else {
+          values[field]=choice;
+          if(field==="pose") {values.frame=0;placement=null;}
+        }
+      }
+      sync();
+      paint(field==="restore" || field==="pose");
+    }
+    const zoomOut=B("−",()=>render?.zoom(.14),"btn"),zoomIn=B("+",()=>render?.zoom(-.14),"btn");
+    zoomOut.setAttribute("aria-label","Zoom out");
+    zoomIn.setAttribute("aria-label","Zoom in");
+    stage.append(D("scene-camera",zoomOut,B("Center",()=>center?.(),"btn","camera"),zoomIn));
+    defaults();
+    button();
+    const toolbar=D("scene-toolbar",caption,row(reset,offline ? toggle : null));
+    const help=hint("Drag to rotate. Right-drag to pan. Scroll to zoom.");
+    const footer=D("scene-help",help,card && !Number.isFinite(saved?.camera_pos_x) ?
+      hint("Older card · Camera centered") : null);
+    requestAnimationFrame(()=>{
+      if (!canvas.isConnected) return;
+      studioView={edit,button,dispose:()=>{serial++;render?.dispose();}};
+      sync();
+      paint(true);
+    });
+    return [toolbar,stage,footer];
+  }
+
   async function profile(code, first) {
     const p = await api("profile", code ? { code } : {});
     return [
-      title("Profile", ...(p.mine && !offline ? [
+      offline ? title("Offline profile", refreshLocal(p)) : title("Profile", ...(p.mine ? [
         B("Edit profile", () => edit(p), "btn primary", "edit"),
         B("Privacy", () => go("privacy"), "btn", "privacy")] : [])),
       profileHero(p),
@@ -1000,16 +1682,19 @@
     more();
     return panel;
   }
-  async function gallery() {
+  function photoCardsButton() {
+    return B("My photo cards", () => go("gallery", "album"), "btn", "camera");
+  }
+  async function gallery(first) {
     const p = await api("profile");
-    return [title("My gallery"), photos(p)];
+    return [title("My gallery", offline ? refreshLocal(p) : null), photos(p, first)];
   }
   async function inventory() {
     const p = await api("profile");
     delete p.photos;
     for (const k of ["progress", "groups", "friends", "gallery"]) delete p[k];
     return [
-      title("Collection", ...(!offline ? [
+      title("Collection", photoCardsButton(), ...(!offline ? [
         B("Trade", () => go("trade"), "btn", "trade"),
         B("Sell an item", () => go("sell"), "btn", "market")] : [])),
       tabs(p, "inventory"),
@@ -1066,6 +1751,8 @@
     if (p?.mine && !offline && k >= 0 && a.kind === k && (a.count ?? 1) > 0) {
       info.append(B("Sell on Marketplace", () => go("sell", a.id, k), "btn primary", "market"));
     }
+    if (host && p?.mine && k===-1 && a.id>0 && a.outfit && (offline ? a.scene : a.characterId))
+      info.append(B("View in 3D",()=>go("studio",a.characterId,a.id),"btn primary","camera"));
     if (p && a.hasPhoto) {
       // The image and parameters are one saved shot. Never open a gallery picker here.
       info.firstElementChild.remove();
@@ -1077,12 +1764,68 @@
       show(name, D("scene-inspector", shot, info));
       return;
     }
-    if (a.characterId && a.pose !== undefined && p?.mine)
+    if (!a.scene && a.characterId && a.pose !== undefined && p?.mine)
       info.firstElementChild.after(hint("Only the scene settings are available for this card."));
     show(name, info);
   }
   function rarityLabel(rank) {
     return ["Unrated", "N", "R", "SR", "SSR"][rank] || "Rank " + rank;
+  }
+  function localPiece(tile, item, profile, repaint) {
+    const name = label(item), outfit = item.kind === 1, common = item.kind === 0;
+    async function save(count) {
+      const current = modal.firstElementChild;
+      const saved = await api("offlineInventory", {
+        version: club.inventoryVersion, kind:item.kind, id:item.id, count,
+      });
+      item.count = saved.count;
+      if (current === modal.firstElementChild) dialog.close();
+      repaint();
+      toast(name + (count ? " × " + money(count) : " removed") + " · Saved for next offline launch.");
+    }
+    if (profile.live) return tile;
+    function open() {
+      const slots = outfit ? 1000 - profile.equipment.reduce((n,a) => a.kind === 1 ? n + a.count : n, 0) : 0;
+      const max = outfit ? Math.min(99, slots + item.count) : 999999999;
+      const quantity = (common || outfit) && max > 0 ? exchangeAmount("quantity",max,item.count || 1,true) : null;
+      const details = iconButton("View details","info",()=>inspect(item,item.kind,profile),"btn mini");
+      const summary = D("piece-title",art(item.kind,item.id,"lg"),D("grow",
+        row(h(name,3),itemBadge(item.rarity)),
+        hint([item.character || types[item.kind],"#"+item.id].filter(Boolean).join(" · "))),details);
+      const status = D("row apart",E("b","",item.count ? "Owned × "+money(item.count) : "Locked"),
+        outfit ? hint(money(slots)+" free outfit slots") : null);
+      const remove = item.count && !item.starter ? B("Remove",() => confirm(
+        "Remove " + name + "?", "Remove all " + money(item.count) + " from your offline save? " +
+        "Existing cards stay intact. Use Show locked to restore it.",
+        "Remove", () => save(0), "remove"),"btn remove","trash") : null;
+      const apply = !item.count || quantity ? B(item.count ? "Save quantity" : common ? "Add" : "Unlock",
+        async (event,button) => {
+          const count=quantity ? quantity.quantity() : 1;
+          if (!count) return;
+          button.disabled=true;
+          try { await save(count); } finally { button.disabled=false; }
+        },"btn primary angle",item.count ? "check" : "plus") : null;
+      if (quantity) {
+        const input = quantity.node.querySelector("input");
+        quantity.listen(() => { apply.disabled = !quantity.quantity() || quantity.quantity()===item.count; });
+        input.oninput();
+        input.onkeydown = e => { if (e.key === "Enter") apply.click(); };
+      } else if (apply && max < 1) apply.disabled = true;
+      const note = max < 1 ? "All outfit slots are full. Remove another copy first." :
+        item.starter ? "Keep at least one starter piece for the tutorial and first photo." :
+        "Changes take effect on your next offline launch.";
+      show("Edit collection",D("piece-editor",summary,status,
+        quantity ? D("piece-quantity",D("row apart",E("b","","Quantity"),hint("Max "+money(max))),quantity.node) : null,
+        hint(note),D("piece-actions",remove,D("grow"),B("Cancel",()=>dialog.close()),apply)));
+    }
+    const piece = D("collection-piece", tile);
+    tile.onclick=open;
+    tile.setAttribute("aria-haspopup","dialog");
+    piece.oncontextmenu = e => { e.preventDefault(); open(); };
+    tile.onkeydown = e => {
+      if (e.key==="ContextMenu" || (e.shiftKey && e.key==="F10")) { e.preventDefault(); open(); }
+    };
+    return piece;
   }
   function collection(scope, data, profile) {
     const el = stack(),
@@ -1115,8 +1858,13 @@
     const order = pick("Sort by", {
       game: "Game order",
       name: "Name",
-      value: scope === "inventory" ? "Quantity" : "Highest level",
+      value: scope === "inventory" || offline && scope === "equipment" ? "Quantity" : "Highest level",
     });
+    const editable = offline && profile?.mine && profile.inventoryVersion &&
+      (scope === "equipment" || scope === "inventory");
+    const ownership = editable ? pick("Ownership", {
+      owned: "Owned only", all: "Show locked", missing: "Locked only",
+    }, "owned") : null;
     const grid = D("grid"),
       result = hint(""),
       more = B("Show more", () => paint(false));
@@ -1125,6 +1873,7 @@
       const term = search.value.toLowerCase().trim();
       const rows = data.filter(
         (a) =>
+          (!ownership || ownership.value === "all" || (ownership.value === "owned") === (a.count > 0)) &&
           (!category || a.kind === category) &&
           (rarity.value === "all" || String(a.rarity ?? 0) === rarity.value) &&
           [a.name, label(a), a.id, a.character, a.description].some((v) =>
@@ -1137,9 +1886,14 @@
       else if (order.value === "value")
         rows.sort((a, b) => (b.count ?? b.level ?? 0) - (a.count ?? a.level ?? 0));
       const n = grid.childElementCount;
+      const refreshPieces = () => {
+        const shown = grid.childElementCount;
+        paint();
+        while (grid.childElementCount < shown && !more.hidden) paint(false);
+      };
       for (const a of rows.slice(n, n + 48)) {
         const k = scope === "cards" || scope === "characters" || scope === "gallery" ? -1 : a.kind;
-        const btn = B("", () => inspect(a, k, profile), "tile");
+        const btn = B("", () => offline && scope === "characters" ? go("studio", a.id) : inspect(a, k, profile), "tile");
         const visual =
           a.hasPhoto && profile
             ? photoBox(profile.person, a.id, "card")
@@ -1157,23 +1911,34 @@
         }
         btn.append(visual, E("b", "", label(a)), hint(a.character || types[k] || "#" + a.id));
         if (a.rarity) btn.append(tag(rarityLabel(a.rarity), "rarity rank-" + a.rarity));
-        if (a.count != null) btn.append(tag("× " + money(a.count)));
+        if (editable && a.count === 0) {
+          btn.classList.add("locked");
+          btn.append(tag("Locked"));
+        } else if (a.count != null) btn.append(tag("× " + money(a.count)));
         else if (a.level != null)
           btn.append(
             tag((a.leader ? "Leader  ·  " : "") + "Lv. " + a.level),
           );
         else if (a.outfitName && a.outfitName !== label(a)) btn.append(tag(a.outfitName));
-        grid.append(btn);
+        grid.append(editable ? localPiece(btn, a, profile, refreshPieces) : btn);
       }
       more.hidden = grid.childElementCount >= rows.length;
-      result.textContent = rows.length ? money(rows.length) + " results" : "No matches.";
+      result.textContent = rows.length ? money(rows.length) + " results" :
+        ownership?.value === "missing" ? "No locked items match." : "No matches.";
       watch(grid);
     };
     search.className = "grow";
     search.oninput = () => paint();
     order.onchange = () => paint();
     rarity.onchange = () => paint();
-    el.append(D("filters", D("searchfield", icon("search"), search), result, rarity, order));
+    el.append(D(ownership ? "filters wardrobe-filters" : "filters",
+      D("searchfield", icon("search"), search), result, rarity, order, ownership));
+    if (ownership) {
+      ownership.onchange = () => paint();
+      el.append(D("row apart", hint(profile.live
+        ? "Close offline play before saving changes."
+        : "Click or right-click a piece to edit it. Changes apply on your next offline launch.")));
+    }
     if (categories.childElementCount) el.append(categories);
     el.append(grid, more);
     paint();
@@ -1204,6 +1969,11 @@
   }
   let photoReturn = null;
   async function preview(p, id, caption, source = "game") {
+    if (source === "card" && p.mine) {
+      const cards = albumRows(p);
+      const index = cards.findIndex(c => c.id === id);
+      if (index >= 0) return viewCard(p, cards, index);
+    }
     if (offline) return fullPhoto(await loadPhoto({code:p.person.code,id,source}), caption || "Photo");
     if (source === "card") {
       const match = p.photos?.find(pic => pic.card === id);
@@ -1290,9 +2060,106 @@
     return [D("shot-nav",back,B("View profile",()=>go("profile",who.code,"gallery"),"btn link","profile")),
       D("photo-page",imageView,D("photo-info",header,meta,conversation(entry,true)))];
   }
-  function photos(p) {
+  // An authenticated album uses the current card UID and scene signature.
+  // Neither Share exports nor unassigned negative offline cache slots identify a card.
+  function albumRows(p) {
+    if (!p.mine) return [];
+    const ids = p.photoCards && new Set(p.photoCards);
+    return (p.cards?.length ? p.cards : p.gallery || [])
+      .filter(c => c.id > 0 && c.hasPhoto && (!ids || ids.has(c.id)));
+  }
+  // Older compatible servers expose verified images only through source=card.
+  const albumSource = p => p.photoCards ? "album" : "card";
+
+  function viewCard(p, cards, index) {
+    const stage = D("album-stage"), details = D("album-caption"), count = E("b");
+    const prev = iconButton("Previous card", "back", () => move(-1));
+    const next = iconButton("Next card", "arrow", () => move(1));
+    prev.disabled = next.disabled = cards.length === 1;
+    count.setAttribute("aria-live", "polite");
+    const nav = D("album-nav", prev, count, next);
+    if (host && p.mine) nav.prepend(B("View in 3D",()=>{
+      const card=cards[index];
+      return go("studio",card.characterId,card.id);
+    },"btn primary","camera"));
+    show("My photo cards", stage, D("album-footer", details, nav));
+    let loading = false;
+    function move(step) {
+      index = (index + step + cards.length) % cards.length;
+      const card = cards[index];
+      count.textContent = (index + 1) + " / " + cards.length;
+      details.replaceChildren(E("b", "", card.name || "Card #" + card.id),
+        hint([card.character, card.poseName, dateLabel(card.createdAt)].filter(Boolean).join(" · ")));
+      stage.replaceChildren(hint("Loading photo…"));
+      if (!loading) read();
+    }
+    // Holding down an arrow only queues the last requested card behind the active read.
+    async function read() {
+      loading = true;
+      const card = cards[index];
+      try {
+        const uri = await loadPhoto({code:p.person.code, id:card.id, source:albumSource(p)});
+        if (cards[index] !== card || !stage.isConnected || !dialog.open) return;
+        const zoom = B("", () => {
+          const expanded = zoom.classList.toggle("zoomed");
+          zoom.setAttribute("aria-pressed", expanded);
+          stage.scrollTo((stage.scrollWidth - stage.clientWidth)/2, (stage.scrollHeight - stage.clientHeight)/2);
+        }, "album-zoom");
+        zoom.setAttribute("aria-label", "Zoom photo");
+        zoom.setAttribute("aria-pressed", "false");
+        image(zoom, uri);
+        zoom.firstChild.alt = card.name || "Card #" + card.id;
+        stage.replaceChildren(zoom);
+        stage.scrollTo(0,0);
+      } catch (e) {
+        if (cards[index] === card && stage.isConnected)
+          stage.replaceChildren(D("stack", hint(e.message), B("Retry", () => move(0), "btn", "refresh")));
+      } finally {
+        loading = false;
+        if (cards[index] !== card && stage.isConnected && dialog.open) read();
+      }
+    }
+    move(0);
+  }
+
+  function cardAlbum(p, cards) {
+    const grid = D("photo-grid album-grid");
+    const order = pick("Card order", {new:"Newest first",old:"Oldest first",name:"Name"});
+    const names = Object.fromEntries(cards.filter(c => c.character).map(c => [c.characterId, c.character]));
+    const character = pick("Character", {all:"All characters", ...names}, "all");
+    function paint() {
+      const selected = cards.filter(c => character.value === "all" || String(c.characterId) === character.value);
+      if (order.value === "old") selected.reverse();
+      if (order.value === "name") selected.sort((a,b) => label(a).localeCompare(label(b)));
+      grid.replaceChildren();
+      selected.forEach((card, index) => {
+        const caption = card.name || "Card #" + card.id;
+        const open = B("", () => viewCard(p, selected, index), "photo photo-open");
+        open.setAttribute("aria-label", "View card · " + caption);
+        open.append(photoBox(p.person, card.id, albumSource(p)));
+        grid.append(E("article", "photo-tile", open,
+          D("photo-meta", D("grow", E("strong", "", caption),
+            hint([card.character, dateLabel(card.createdAt)].filter(Boolean).join(" · "))),
+            host && p.mine && (!offline || card.scene) ? B("3D",()=>go("studio",card.characterId,card.id),"btn","camera") : null)));
+      });
+      if (grid.isConnected) watch(grid);
+    }
+    order.onchange = character.onchange = paint;
+    paint();
+    const filters = row(Object.keys(names).length > 1 ? character : null, cards.length > 1 ? order : null,
+      offline ? null : iconButton("Refresh cards", "refresh", () => go("gallery", "album")));
+    const summary = D("gallery-summary", E("b", "", money(cards.length) + (cards.length === 1 ? " card" : " cards")),
+      hint(offline ? "From this offline save" : "From your collection"));
+    return D("gallery-body", D("row apart", summary, filters), cards.length ? grid :
+      D("gallery-empty", icon("camera"), h("No photo cards yet"),
+        hint(offline ? "Photos saved with your offline cards appear here." :
+          "Photos appear here when the game saves a card with a matching image.")));
+  }
+
+  function photos(p, first) {
     const view = D("gallery-view");
-    const images = offline ? (p.gallery || []).filter(a=>a.hasPhoto) : p.photos || [];
+    const cards = albumRows(p);
+    const images = p.photos || [];
     const scenes = (p.gallery || []).filter(a=>!a.hasPhoto);
     const tabs = D("chips"), body = D("gallery-body");
     const galleryGrid = D("photo-grid");
@@ -1305,14 +2172,14 @@
       if (order.value==="likes") items.sort((a,b)=>(b.likes||0)-(a.likes||0));
       galleryGrid.replaceChildren();
       for (const pic of items) {
-        const card = offline ? pic : p.cards?.find(c => c.id===pic.card || c.photoId===pic.id);
+        const card = p.cards?.find(c => c.id===pic.card || c.photoId===pic.id);
         const title = card?.name || pic.name || (pic.caption!=="Photo card" && pic.caption) || "Photo #"+pic.id;
-        const open = B("",()=>preview(p,pic.id,title,offline?"card":"game"),"photo photo-open");
+        const open = B("",()=>preview(p,pic.id,title),"photo photo-open");
         open.setAttribute("aria-label","Open "+title);
-        open.append(photoBox(p.person,pic.id,offline?"card":"game"));
+        open.append(photoBox(p.person,pic.id));
         const meta = D("photo-meta",D("grow",E("strong","",title),hint(dateLabel(pic.created||pic.createdAt) || card?.character || "")),
-          offline ? null : photoMenu(pic,p));
-        const social = pic.event && !offline ? D("photo-actions",reactionButton(pic,"react",{event:pic.event}),
+          photoMenu(pic,p));
+        const social = pic.event ? D("photo-actions",reactionButton(pic,"react",{event:pic.event}),
           B(money(pic.count),()=>openPhoto(pic.id,true),"like","chat")) : null;
         if (social) social.lastElementChild.setAttribute("aria-label","Comments · "+pic.count);
         galleryGrid.append(E("article","photo-tile",open,meta,social));
@@ -1325,10 +2192,12 @@
         btn.classList.toggle("on",btn.dataset.tab===key);
         btn.setAttribute("aria-pressed",btn.dataset.tab===key);
       }
-      if (key==="photos") {
+      if (key==="album") {
+        body.replaceChildren(cardAlbum(p, cards));
+      } else if (key==="photos") {
         sort();
         const actions = D("row", visibility, images.length>1&&!offline ? order : null,
-          p.mine&&!offline ? iconButton("Refresh gallery","refresh",()=>go("gallery")) : null);
+          p.mine&&!offline ? iconButton("Refresh gallery","refresh",()=>go("gallery","photos")) : null);
         const summary = p.mine && !offline ? D("gallery-summary",
           E("b","",images.length+" / 60 saved"),hint("In-game photos save automatically.")) :
           hint(money(images.length)+(images.length===1?" photo":" photos"));
@@ -1341,15 +2210,18 @@
       }
       watch(body);
     }
-    for (const [key,name,count] of [["photos","Photos",images.length],["scenes","Saved scenes",scenes.length]]) {
-      if (key==="scenes"&&!count) continue;
-      const b=B(name,()=>select(key),"",key==="photos"?"gallery":"camera");
+    const options = [];
+    if (p.mine) options.push(["album","My photo cards",cards.length,"camera"]);
+    if (!offline) options.push(["photos",p.mine?"Gallery photos":"Photos",images.length,"gallery"]);
+    if (scenes.length) options.push(["scenes","Saved scenes",scenes.length,"layers"]);
+    for (const [key,name,count,glyph] of options) {
+      const b=B(name,()=>select(key),"",glyph);
       b.dataset.tab=key;
       b.append(E("span","tab-count",money(count)));
       tabs.append(b);
     }
     view.append(tabs,body);
-    select(images.length || !scenes.length || !offline ? "photos" : "scenes");
+    select(options.some(o=>o[0]===first) ? first : p.mine && (cards.length || offline) ? "album" : "photos");
     return view;
   }
   // Preserve the saved 1.62:1 board's height and free-space coordinates
@@ -2988,14 +3860,14 @@
     const q = p.progress, byline = row(avatar(p.person),p.person.name,
       q?.playSeconds != null ? E("span","",playTime(q.playSeconds)) : null);
     const header = D("journal-cover",D("grow",h("Game log",1),byline),
-      offline ? E("span","","Offline save") : B("Refresh",() => go("activity"),"btn","refresh"));
-    if (offline && !keys.length) return [header,D("empty","No activity recorded in this save.")];
+      offline ? refreshLocal(p) : B("Refresh",() => go("activity"),"btn","refresh"));
 
     const cardById = new Map((p.cards || []).map(card => [card.id,card]));
     function record(key,a) {
       const label = a.name || "Stage " + a.stage;
       if (key === "history")
-        return D("log-record",D("grow",h(label,3),hint([a.area,a.kind].filter(Boolean).join(" · "))),
+        return D("log-record",offline ? D("log-emblem",icon(a.kind==="battle" ? "ranking" : "note")) : null,
+          D("grow",h(label,3),hint([a.area,a.kind].filter(Boolean).join(" · "))),
           tag(a.status,a.status === "cleared" ? "green" : ""));
       if (key === "gifts")
         return D("log-record",art(a.kind,a.id,"sm"),D("grow",h(a.subject || label,3),
@@ -3017,6 +3889,49 @@
         team.append(b);
       }
       return D("log-record",D("grow",h(label,3),a.area ? hint(a.area) : null,team));
+    }
+    if (offline) {
+      const photos=albumRows(p).length;
+      const stats = D("log-stats",stat("Stages cleared",q?.cleared,q?.totalStages),
+        D("log-metric",icon("ranking"),D("",hint("Battle wins"),h(money(q?.wins)))),
+        B(D("log-metric",icon("camera"),D("grow",hint("Photo cards"),h(money(photos))),icon("arrow")),
+          ()=>go("gallery"),"log-album"));
+      const search=field("Search quests","search",60), list=D("log-records");
+      const status=pick("Result",{all:"All results",cleared:"Cleared",active:"Active",failed:"Failed",aborted:"Aborted"},"all");
+      const controls=D("journal-filters",D("searchfield",icon("search"),search),status);
+      let tab="history";
+      function paint() {
+        const data=p[tab] || [], term=search.value.trim().toLowerCase();
+        const matches=data.filter(a=>
+          (tab==="teams" || status.value==="all" || a.status===status.value) &&
+          [a.name,a.stage,a.area,a.kind,...(a.cards || []).map(id=>cardById.get(id)?.name)]
+            .some(v=>String(v || "").toLowerCase().includes(term)));
+        status.hidden=tab==="teams";
+        search.placeholder=tab==="teams" ? "Search teams or quests" : "Search quests";
+        search.setAttribute("aria-label",search.placeholder);
+        controls.hidden=!data.length;
+        for (const button of bar.children) {
+          const selected=button.dataset.tab===tab;
+          button.classList.toggle("on",selected);
+          button.setAttribute("aria-pressed",selected);
+        }
+        list.replaceChildren(...matches.map(entry=>record(tab,entry)));
+        if (!matches.length) list.append(D("log-blank",icon(tab==="teams"?"friends":"activity"),
+          h(data.length?"No matching results":tab==="teams"?"No teams recorded":"No quests recorded",3),
+          hint(data.length?"Try a different search or filter.":tab==="teams"?
+            "Complete a battle to see the cards in your team here.":"Play a quest offline to see your results here.")));
+        if (list.isConnected) watch(list);
+      }
+      for (const key of ["history","teams"]) {
+        const b=B(kinds[key],()=>{tab=key;search.value="";status.value="all";paint();},"",key==="teams"?"friends":"activity");
+        b.dataset.tab=key;
+        b.append(E("span","tab-count",money(p[key]?.length)));
+        bar.append(b);
+      }
+      search.oninput=paint;
+      status.onchange=paint;
+      paint();
+      return [D("log-summary",header,stats),D("local-log",bar,controls,list)];
     }
     function section(key) {
       const data = p[key], list = D("log-records");
@@ -3043,7 +3958,7 @@
         b.setAttribute("aria-pressed",String(selected));
       }
       if (key === "all") {
-        results.replaceChildren(offline ? D("log-overview",...keys.map(section)) : timeline);
+        results.replaceChildren(timeline);
       } else results.replaceChildren(section(key));
       if (results.isConnected) {
         followTab(bar);
@@ -3598,8 +4513,6 @@
       ),
     ];
   }
-  $("appearance").append(icon("settings"));
-  $("appearance").onclick = () => changeTheme(!document.body.classList.contains("studio")).catch(fail);
   let initialStudio = !host || document.body.classList.contains("studio");
   if (!host) {
     try { initialStudio = localStorage.getItem("tlr-theme") !== "sakura"; } catch {}
@@ -4100,8 +5013,14 @@
   function close() {
     if (!draft || window.confirm("Discard your unsaved changes?")) host?.postMessage({ op: "close" });
   }
-  $("exit").onclick = close;
   document.addEventListener("keydown", (ev) => {
+    if (dialog.open && !ev.altKey && !ev.ctrlKey && !ev.metaKey && ["ArrowLeft","ArrowRight"].includes(ev.key)) {
+      const nav = dialog.querySelector(".album-nav");
+      if (nav) {
+        ev.preventDefault();
+        (ev.key === "ArrowLeft" ? nav.firstElementChild : nav.lastElementChild).click();
+      }
+    }
     if (ev.key === "Escape" && !dialog.open) {
       if (!$("shade").hidden) menu(false);
       else if (host) close();

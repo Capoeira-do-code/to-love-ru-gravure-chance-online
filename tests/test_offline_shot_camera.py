@@ -17,17 +17,48 @@ import offline_shot_camera as camera
 
 
 class ShotStaging(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("PIL") and (ROOT / "tologra-revival-v014.apk").is_file(),
+                         "requires Pillow and the local Offline APK")
+    def test_stage_each_offline_hud_with_its_standard_rotation_and_pan_hashes(self):
+        from revival_offline_gameplay_fix import prepare_offline_gameplay_fix
+        from revival_pause_text_english import prepare_pause_text_english
+
+        script = (ROOT / "tools/start_local_android.ps1").read_text(encoding="utf-8-sig")
+        apk = ROOT / "tologra-revival-v014.apk"
+        # Stage genuine native releases. The independent generation of quest
+        # banner pictures has no bearing on the menu binary or its hash.
+        with tempfile.TemporaryDirectory() as work, patch("local_quest_banners.prepare_offline_quest_previews"):
+            state = Path(work).resolve()
+            library = prepare_pause_text_english(state, state / "localization/en/v80", apk=apk, offline=True,
+                                                 include_battle_prompts=True)
+            for (home, training), (_, stock_hash, english_hash) in camera.GAMEPLAY.items():
+                options = dict(animate_home=home, include_training_events=training)
+                root = prepare_offline_gameplay_fix(state, apk, english_library=library,
+                                                    preview_catalog=state / "unused.json", **options)
+                self.assertEqual(root.name, "shop-entry-v8")
+                for edition, expected in (("stock", stock_hash), ("english", english_hash)):
+                    with self.subTest(home=home, training=training, edition=edition):
+                        source = root / edition / "libspsys.so"
+                        self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), expected)
+                        for pan in (False, True):
+                            output = camera.prepare(state, english=edition == "english", pan=pan, **options)
+                            digest = hashlib.sha256(output.read_bytes()).hexdigest()
+                            self.assertIn(f"'{expected}' = '{digest}'", script)
+
     def test_device_accepts_each_offline_variant(self):
         script = (ROOT / "tools/start_local_android.ps1").read_text(encoding="utf-8-sig")
-        section = script.split("$shotRotationHashes = @{", 1)[1].split("}", 1)[0]
-        pairs = dict(re.findall(r"'([0-9a-f]{64})' = '([0-9a-f]{64})'", section))
-        self.assertEqual(set(pairs), {h for _, *hashes in camera.GAMEPLAY.values() for h in hashes})
-        self.assertEqual(len(set(pairs.values())), 8)
+        variants = set()
+        for table in ("shotRotationHashes", "shotPanHashes"):
+            section = script.split(f"${table} = @{{", 1)[1].split("}", 1)[0]
+            pairs = dict(re.findall(r"'([0-9a-f]{64})' = '([0-9a-f]{64})'", section))
+            self.assertEqual(set(pairs), {h for _, *hashes in camera.GAMEPLAY.values() for h in hashes})
+            variants.update(pairs.values())
+        self.assertEqual(len(variants), 16)
 
     def test_preserves_standard_and_existing_files_and_rejects_modified_inputs(self):
         with tempfile.TemporaryDirectory() as work:
             state = Path(work).resolve()
-            source = state / "localization/release/retake-stats-v1/shop-entry-v7/stock/libspsys.so"
+            source = state / "localization/release/retake-stats-v1/shop-entry-v8/stock/libspsys.so"
             source.parent.mkdir(parents=True)
             data = bytes(camera._YAW) + camera._ORIGINAL + b"end"
             source.write_bytes(data)
@@ -38,6 +69,8 @@ class ShotStaging(unittest.TestCase):
                 self.assertEqual(result.read_bytes(), bytes(camera._YAW) + camera._CONTINUOUS + b"end")
                 self.assertEqual(camera.prepare(state), result)
                 self.assertEqual(source.read_bytes(), data)
+                with self.assertRaisesRegex(ValueError, "Unexpected Shot camera"):
+                    camera.prepare(state, pan=True)
                 result.write_bytes(b"local change")
                 with self.assertRaises(ValueError):
                     camera.prepare(state)
@@ -59,6 +92,7 @@ class NativeShotRotation(unittest.TestCase):
             original = prepare_offline_gameplay_fix(state, ROOT / "tologra-revival-v014.apk")
             cls.standard = (original / "stock/libspsys.so").read_bytes()
             cls.continuous = camera.prepare(state).read_bytes()
+            cls.free = camera.prepare(state, pan=True).read_bytes()
 
     def test_device_digest_and_scope(self):
         script = (ROOT / "tools/start_local_android.ps1").read_text(encoding="utf-8-sig")
@@ -67,10 +101,14 @@ class NativeShotRotation(unittest.TestCase):
         end = camera._YAW + len(camera._ORIGINAL)
         self.assertEqual(self.standard[:camera._YAW], self.continuous[:camera._YAW])
         self.assertEqual(self.standard[end:], self.continuous[end:])
+        self.assertIn(f"'{hashlib.sha256(self.standard).hexdigest()}' = "
+                      f"'{hashlib.sha256(self.free).hexdigest()}'", script)
+        end = camera._RECENTER + len(camera._BASIC)
+        self.assertEqual(self.continuous[:camera._RECENTER], self.free[:camera._RECENTER])
+        self.assertEqual(self.continuous[end:], self.free[end:])
 
-    def _camera(self, library, pro):
+    def _machine(self, library, pro):
         import unicorn as uc
-        from unicorn.x86_const import UC_X86_REG_EIP, UC_X86_REG_ESP
 
         vm = uc.Uc(uc.UC_ARCH_X86, uc.UC_MODE_32)
         vm.mem_map(0, 0x800000)
@@ -94,6 +132,12 @@ class NativeShotRotation(unittest.TestCase):
         samples = [math.sin(math.tau * i / 256) for i in range(257)]
         for i, (a, b) in enumerate(zip(samples, samples[1:])):
             vm.mem_write(0x530000 + 8*i, struct.pack("<ff", a, (b-a) / 65536))
+        return vm, task, stack, end
+
+    def _camera(self, library, pro):
+        from unicorn.x86_const import UC_X86_REG_EIP, UC_X86_REG_ESP
+
+        vm, task, stack, end = self._machine(library, pro)
 
         def frame(x=None, y=0):
             vm.mem_write(0x520000, struct.pack("<ii?", x or 0, y, x is not None))
@@ -114,6 +158,55 @@ class NativeShotRotation(unittest.TestCase):
             return distance, yaw, pitch
 
         return frame
+
+    def test_pan_moves_position_and_target_and_zoom_still_changes_depth(self):
+        from unicorn.x86_const import UC_X86_REG_EIP, UC_X86_REG_ESP
+
+        for pro in (False, True):
+            vm, task, stack, end = self._machine(self.free, pro)
+            # A synthetic model with its origin at the default focus, and
+            # right/up camera axes. Basic Shot used to pull the focus back
+            # inside a 2.25-unit sphere around this point after every drag.
+            vm.mem_write(task + 0x14F0, struct.pack("<I", 0x540000))
+            vm.mem_write(0x540190, struct.pack("<f", 1))
+            vm.mem_write(0x9BD10, bytes.fromhex("b8 00105400 c3"))
+            vm.mem_write(task + 0x130, struct.pack("<8f", 1, 0, 0, 0, 0, 1, 0, 0))
+            # Stub the touch API and feed TUtil::GetPinchPos both physical
+            # points. The actual midpoint math and camera handler run on x86.
+            vm.mem_write(0xA07F0, bytes.fromhex("a0 10005200 c3"))
+            vm.mem_write(0xA0800, bytes.fromhex("d905 14005200 c3"))
+            vm.mem_write(0xA0810, bytes.fromhex("e9") + struct.pack("<i", 0x272C50 - 0xA0815))
+            vm.mem_write(0x9A410, bytes.fromhex("b0 01 c3"))
+            vm.mem_write(0xAA480, bytes.fromhex("b8 02000000 c3"))
+            vm.mem_write(0xA07D0, bytes.fromhex("8b542408 8b442410 f30f7e04c5 00005200 660fd602 c3"))
+            vm.mem_write(0xA0820, bytes.fromhex("31c0 c3"))
+            # CameraUpdate uses the normal room bounds for the look-at
+            # target and the camera itself. Use a simple axis-aligned set.
+            vm.mem_write(0xA1800, bytes.fromhex("b8 00205400 c3"))
+            vm.mem_write(0x542000, struct.pack("<8f", -40, -40, -40, 0, 40, 40, 40, 0))
+            vm.mem_write(0x42F75C - 0x8BC, struct.pack("<I", 0x543000))
+
+            def gesture(x=0, y=0, scale=1, active=True):
+                vm.mem_write(0x520000, struct.pack("<iiiiI f", x-64, y, x+64, y, active, scale))
+                for start, stop in ((0x185ED0, end), (0x184590, 0x184DD9)):
+                    vm.reg_write(UC_X86_REG_ESP, stack)
+                    vm.mem_write(stack, struct.pack("<II", end, task))
+                    vm.emu_start(start, stop, count=1000)
+                    self.assertEqual(vm.reg_read(UC_X86_REG_EIP), stop)
+                return struct.unpack("<3f4x3f", vm.mem_read(task + 0x4C, 28))
+
+            self.assertEqual(gesture(120, 200), (0, 0, 25, 0, 0, 0))
+            moved = gesture(440, 680)
+            for value, expected in zip(moved, (-4, 6, 25, -4, 6, 0)):
+                self.assertAlmostEqual(value, expected, places=4)
+            self.assertEqual(gesture(active=False), moved)
+            self.assertEqual(gesture(300, 400), moved)
+            closer = gesture(300, 400, scale=2)
+            self.assertAlmostEqual(closer[2], 12.5)
+            self.assertEqual(closer[3:], moved[3:])
+            farther = gesture(300, 400, scale=.25)
+            self.assertAlmostEqual(farther[2], 40 if pro else 30)
+            self.assertEqual(farther[3:], moved[3:])
 
     def test_short_drag_vertical_and_zoom_unchanged(self):
         for pro in (False, True):

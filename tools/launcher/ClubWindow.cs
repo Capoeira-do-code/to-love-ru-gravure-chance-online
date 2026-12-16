@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -12,7 +13,7 @@ using Microsoft.Web.WebView2.Wpf;
 
 // The launcher executes only its embedded club UI. The web page never receives
 // the game credential, profile directory or a general-purpose launcher API.
-internal sealed class ClubWindow
+internal sealed partial class ClubWindow
 {
     private sealed class Request
     {
@@ -29,6 +30,36 @@ internal sealed class ClubWindow
     private readonly Action<string> profileLabel;
     private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
     private readonly bool openShop;
+    internal ClubPortrait OfflineIdentity { get; set; }
+    internal string OfflinePhotoFolder { get; set; }
+    internal ClubScene SceneAssets { get; set; }
+    private Dictionary<string, object> photos;
+    internal string OpenSection { get; set; }
+    internal event Action Closed;
+    internal void RefreshOfflineSave()
+    {
+        if (closed || social != null) return;
+        snapshot = null;
+        photos = null;
+        if (web.CoreWebView2 != null)
+            web.CoreWebView2.PostWebMessageAsJson("{\"offlineSaveChanged\":true}");
+    }
+    internal void Close() { if (!closed) dialog.Close(); }
+    internal void ShowSection(string page)
+    {
+        if (closed) return;
+        if (social == null && (page == "studio" || page == "story" || page == "advanced"))
+        {
+            if (surface == page) ActivateLibrary();
+            else OpenLibrary(page, 0, 0);
+            return;
+        }
+        OpenSection = page;
+        if (dialog.WindowState == WindowState.Minimized) dialog.WindowState = WindowState.Normal;
+        dialog.Activate();
+        if (web.CoreWebView2 != null)
+            web.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { openSection = page }));
+    }
     internal bool OpenGallery { get; set; }
     internal void ShowGallery()
     {
@@ -60,7 +91,7 @@ internal sealed class ClubWindow
         if (!closed && web.CoreWebView2 != null)
             web.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { studio = DesktopTheme.IsStudio }));
     }
-    private bool closed, suit;
+    private bool closed, suit, unsavedRules;
     private int orders;
     private Task<Dictionary<string, object>> snapshot;
     private static readonly Lazy<string> baseSuitIcon = new Lazy<string>(delegate
@@ -77,12 +108,14 @@ internal sealed class ClubWindow
         bool suit, Action<bool> setSuit, Action<string> profileLabel)
     {
         this.social = social;
+        lifetime = owner;
         this.local = local;
         this.openShop = openShop;
         this.suit = suit;
         this.setSuit = setSuit;
         this.profileLabel = profileLabel;
-        web = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(15, 18, 24) };
+        web = new WebView2 { DefaultBackgroundColor = DesktopTheme.IsStudio
+            ? System.Drawing.Color.FromArgb(244, 245, 249) : System.Drawing.Color.FromArgb(16, 17, 22) };
         dialog = new Window {
             Owner = owner, Title = "Player Club · " + (social == null ? "Offline" : "Online"),
             Icon = owner.Icon, Width = 1240, Height = 846, MinWidth = 540, MinHeight = 440,
@@ -90,12 +123,36 @@ internal sealed class ClubWindow
         };
         Display.Fit(dialog);
         dialog.Loaded += Load;
-        dialog.Closing += (s,e) => { if (orders > 0 && owner.IsVisible) e.Cancel = true; };
+        dialog.Closing += (s,e) => {
+            if (!owner.IsVisible) return;
+            if (orders > 0) e.Cancel = true;
+            else if (surface == "advanced" && unsavedRules && web.CoreWebView2 != null)
+            {
+                e.Cancel = true;
+                Post(new { confirmClose = true });
+            }
+        };
         DesktopTheme.Changed += ThemeChanged;
-        dialog.Closed += delegate { closed = true; DesktopTheme.Changed -= ThemeChanged; web.Dispose(); };
+        dialog.Closed += delegate
+        {
+            closed = true;
+            DesktopTheme.Changed -= ThemeChanged;
+            web.Dispose();
+            if (Closed != null) Closed();
+        };
     }
 
-    public void Show() { dialog.ShowDialog(); }
+    public void Show()
+    {
+        // Center on the invoking window, then let users put either window in front.
+        var owner = dialog.Owner;
+        EventHandler finish = delegate { Close(); };
+        owner.Closed += finish;
+        dialog.Closed += delegate { owner.Closed -= finish; };
+        dialog.ShowInTaskbar = surface != "editor";
+        dialog.Show();
+        if (!closed && surface != "editor") dialog.Owner = null;
+    }
 
     private static string Asset(string name)
     {
@@ -141,12 +198,14 @@ internal sealed class ClubWindow
             };
             string html = Asset("html")
                 .Replace("<body>", DesktopTheme.IsStudio ? "<body class=\"studio\">" : "<body>")
+                .Replace("<body", surface == null ? "<body" : "<body data-surface=\"" + surface + "\"")
                 .Replace("<head>", "<head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https://club.tlr.invalid; font-src data:; base-uri 'none'; form-action 'none'\">")
                 .Replace("<link rel=\"stylesheet\" href=\"/club/style.css\">", "<style>" + Asset("css") + "</style>")
                 .Replace("/club/meguro.jpg", artwork + "meguro.jpg")
                 .Replace("/club/logo.png", artwork + "logo.png")
                 .Replace("/club/panorama.png", artwork + "panorama.png")
-                .Replace("<script src=\"/club/app.js\"></script>", "<script>" + Asset("js") + "</script>");
+                .Replace("<script src=\"/club/app.js\"></script>", "<script>" +
+                    (surface == "studio" ? Asset("3d.js") : (surface == null || surface == "advanced") && social == null ? Asset("local.js") : "") + "\n" + Asset("js") + "</script>");
             browser.NavigateToString(html);
         }
         catch (Exception ex)
@@ -163,19 +222,67 @@ internal sealed class ClubWindow
     {
         var result = json.Deserialize<Dictionary<string, object>>(await local("collection", null));
         if (result == null || !result.ContainsKey("progress"))
-            throw new InvalidDataException("Open your offline game to load this profile.");
+            throw new IOException("Unable to load the offline collection. Check Game files and reload your save.");
         var player = (Dictionary<string, object>)result["progress"];
+        object cached;
+        photos = result.TryGetValue("cachedPhotos", out cached) ? cached as Dictionary<string, object> : null;
+        result.Remove("cachedPhotos");
+        if (OfflineIdentity != null && !string.IsNullOrEmpty(OfflineIdentity.name))
+            player["name"] = OfflineIdentity.name;
         profileLabel(player["name"] + "  ·  Lv. " + player["level"]);
+        player["localPicture"] = OfflineIdentity == null ? null : OfflineIdentity.picture;
         player["playSeconds"] = DesktopTheme.OfflinePlaySeconds;
         result["mine"] = true;
-        result["person"] = new { name = player["name"], online = false };
-        result["page"] = new { theme = "ocean", bio = "" };
+        result["person"] = player;
+        result["page"] = new { theme = OfflineIdentity == null ? "ocean" : OfflineIdentity.theme,
+            bio = OfflineIdentity == null ? "" : OfflineIdentity.bio };
         return result;
+    }
+
+    // Read the immutable photo that belongs to this snapshot without starting
+    // PowerShell and Python for every thumbnail. JS supplies only the card ID.
+    private object ReadLocalCard(string digest)
+    {
+        if (digest == null || !Regex.IsMatch(digest, @"\A[a-f0-9]{64}\z") ||
+            (File.GetAttributes(OfflinePhotoFolder) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException();
+        var path = Path.Combine(OfflinePhotoFolder, digest + ".jpg");
+        var file = new FileInfo(path);
+        if (!file.Exists || file.Length <= 0 || file.Length > 4 * 1024 * 1024 ||
+            (file.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Photo unavailable. Reload your offline save.");
+        var bytes = File.ReadAllBytes(path);
+        using (var hash = SHA256.Create())
+            if (!string.Equals(BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", ""), digest,
+                               StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Photo has changed. Reload your offline save.");
+        return new { mime = "image/jpeg", data = Convert.ToBase64String(bytes) };
     }
 
     private async Task<object> Execute(string op, Dictionary<string, object> args)
     {
         object value;
+        if (personalCard && op != "welcome" && op != "profile" && op != "sceneAsset")
+            throw new InvalidOperationException("Online card previews are read-only.");
+        if ((op == "offlineWallet" || op == "offlineInventory" || op == "offlineActivities") && (social != null || (surface != null && !(surface == "advanced" && op == "offlineActivities")) || local == null))
+            throw new InvalidOperationException("Open the offline Player Club to edit your save.");
+        if (op == "storyEpisode" || op == "unlockStory")
+        {
+            int id = Positive(args, "id");
+            if (social != null || surface != "story" || local == null || id == 0 || args.Count != 1 || orders > 1)
+                throw new InvalidOperationException("Select an episode in Read story.");
+            return json.DeserializeObject(await local(op, id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+        if (op == "offlineActivities")
+        {
+            if (orders > 1) throw new InvalidOperationException("Wait for the current edit to finish.");
+            // Windows PowerShell may read redirected stdin in the system code page.
+            string payload = Regex.Replace(json.Serialize(args), @"[^\x00-\x7f]",
+                m => "\\u" + ((int)m.Value[0]).ToString("x4"));
+            var result = json.DeserializeObject(await local(op, payload));
+            if (!args.TryGetValue("action", out value) || !Equals(value, "list")) snapshot = null;
+            return result;
+        }
         if (op == "theme" && args.TryGetValue("studio", out value) && value is bool)
         {
             DesktopTheme.SetStudio((bool)value);
@@ -222,6 +329,25 @@ internal sealed class ClubWindow
         }
         if (social != null)
         {
+            if (op == "openLibrary" && surface == null)
+            {
+                long id = CardId(args);
+                if (!args.TryGetValue("page", out value) || !Equals(value, "studio") || id == 0)
+                    throw new InvalidOperationException("Select one of your photo cards.");
+                var scene = await social.Club("cardScene", new { id = id });
+                if (scene.TryGetValue("error", out value))
+                {
+                    if (Convert.ToString(value).IndexOf("unknown", StringComparison.OrdinalIgnoreCase) >= 0)
+                        throw new InvalidOperationException("This server needs an update to open photo cards in 3D.");
+                    return scene;
+                }
+                if (!scene.ContainsKey("cards") || !scene.ContainsKey("equipment") ||
+                    !scene.TryGetValue("mine", out value) || !Equals(value,true))
+                    throw new InvalidOperationException("This server needs an update to open photo cards in 3D.");
+                await Task.Yield();
+                if (!closed) OpenLibrary("studio", 0, id, scene);
+                return new { opened = true };
+            }
             if (op == "pinChat")
             {
                 object state;
@@ -244,12 +370,84 @@ internal sealed class ClubWindow
             }
             return response;
         }
-        if (op == "media" && args.TryGetValue("id", out value) && value is int && (int)value != 0)
-            return json.DeserializeObject(await local("collection", ((int)value).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (op == "openLibrary" && surface == null)
+        {
+            if (!args.TryGetValue("page", out value) || !(value is string) ||
+                ((string)value != "story" && (string)value != "studio" && (string)value != "advanced")) throw new InvalidOperationException("Unknown viewer.");
+            await Task.Yield();
+            if (!closed) OpenLibrary((string)value, Positive(args, (string)value == "advanced" ? "section" : "actor"), CardId(args));
+            return new { opened = true };
+        }
+        if (op == "editScene" && surface == "studio")
+        {
+            await Task.Yield();
+            if (!closed) ToggleEditor(args);
+            return new { opened = sceneEditor != null };
+        }
+        if (op == "syncScene" && surface == "studio")
+        {
+            if (sceneEditor != null) sceneEditor.UpdatePanel(args);
+            return new { ok = true };
+        }
+        if (op == "changeScene" && surface == "editor" && preview != null)
+        {
+            if (args.TryGetValue("field",out value) && value is string &&
+                Regex.IsMatch((string)value, @"\A(actor|outfit|pose|frame|face|background|prop|restore)\z"))
+                preview.Post(new { sceneEdit = new { field = value, choice = Positive(args, "choice") } });
+            return new { ok = true };
+        }
+        if (op == "pickPortrait" && OfflineIdentity != null)
+        {
+            // Leave the WebView message callback before starting the native picker.
+            await Task.Yield();
+            return new { picture = closed ? null : OfflineIdentity.Pick(dialog) };
+        }
+        if (op == "saveLocalProfile" && OfflineIdentity != null)
+        {
+            OfflineIdentity.Save(args);
+            snapshot = null;
+            return new { saved = true };
+        }
+        if (op == "sceneAsset" && SceneAssets != null && args.TryGetValue("asset", out value) && value is string)
+            return await Task.Run(() => SceneAssets.Read((string)value, suit));
+        if (op == "library") return json.DeserializeObject(await local("library", null));
+        if (op == "reloadLocal") { snapshot = null; return new { refreshed = true }; }
+        if (op == "offlineInventory" || op == "offlineWallet")
+        {
+            if (orders > 1) throw new InvalidOperationException("Wait for the current edit to finish.");
+            var edit = json.DeserializeObject(await local(op == "offlineWallet" ? "wallet" : "inventory", json.Serialize(args)));
+            snapshot = null;
+            return edit;
+        }
+        if (op == "media" && args.TryGetValue("id", out value) && (value is int || value is long) && Convert.ToInt64(value) > 0)
+        {
+            string key = Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
+            object digest;
+            if (OfflinePhotoFolder != null && photos != null && photos.TryGetValue(key, out digest))
+                return await Task.Run(() => ReadLocalCard(digest as string));
+            return json.DeserializeObject(await local("collection", key));
+        }
         if (op != "welcome" && op != "profile") throw new InvalidOperationException("This page is online only.");
+        if (op == "welcome" && surface != null) return new {
+            offline = !personalCard, personalCard = personalCard, me = new { name = personalCard ? "Online" : "Offline" },
+            studio = DesktopTheme.IsStudio, baseSuit = suit,
+            surface = surface, actor = requestedActor, section = surface == "advanced" ? requestedActor : 0,
+            card = requestedCard, panel = panelState
+        };
+        if (personalCard) return await snapshot;
+        object delivery = null;
+        if (op == "welcome" && surface == null && OfflinePhotoFolder != null && snapshot == null &&
+            File.Exists(Path.Combine(Path.GetDirectoryName(OfflinePhotoFolder), "club-activities.json")))
+        {
+            try { delivery = json.DeserializeObject(await local("offlineActivities", "{\"action\":\"login\"}")); }
+            catch (IOException ex) { delivery = new { error = ex.Message }; }
+            catch (InvalidOperationException ex) { delivery = new { error = ex.Message }; }
+        }
         if (snapshot == null || snapshot.IsFaulted || snapshot.IsCanceled) snapshot = ReadOffline();
         var profile = await snapshot;
-        if (op == "welcome") return new { me = profile["progress"], offline = true, baseSuit = suit, studio = DesktopTheme.IsStudio,
+        if (op == "welcome") return new { me = profile["progress"], delivery = delivery, offline = true, baseSuit = suit, studio = DesktopTheme.IsStudio, openSection = OpenSection,
+            inventoryVersion = profile.TryGetValue("inventoryVersion", out value) ? value : null,
+            live = profile.TryGetValue("live", out value) && true.Equals(value),
             wallet = profile.TryGetValue("wallet", out value) ? value : null };
         return profile;
     }
@@ -269,9 +467,16 @@ internal sealed class ClubWindow
                 social.MarkClubRead((int)code);
             return;
         }
+        if (request.op == "advancedDraft" && surface == "advanced" && request.@params != null)
+        {
+            object changed;
+            if (request.@params.TryGetValue("dirty", out changed) && changed is bool) unsavedRules = (bool)changed;
+            return;
+        }
         if (request.op == "close") { dialog.Close(); return; }
         if (request.id < 1 || request.@params == null) return;
-        bool order = request.op == "draw" || request.op == "buy" || request.op == "claim" ||
+        bool order = request.op == "draw" || request.op == "buy" || request.op == "claim" || request.op == "offlineInventory" || request.op == "offlineWallet" ||
+            request.op == "unlockStory" || request.op == "offlineActivities" ||
             request.op == "marketList" || request.op == "marketBuy" || request.op == "marketWithdraw" ||
             request.op == "tradeAccept" || request.op == "coinExchange";
         if (order) orders++;

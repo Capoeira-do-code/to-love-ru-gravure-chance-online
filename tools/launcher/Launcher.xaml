@@ -5,8 +5,74 @@
         Background="{DynamicResource UiBackground}" Foreground="{DynamicResource UiText}" UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display" xml:lang="en-US">
     <Window.Resources>
+        <DrawingImage x:Key="DefaultPortrait">
+            <DrawingImage.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#383849" Geometry="M0,0 H48 V48 H0 Z"/>
+                    <GeometryDrawing Brush="#E9E9F6" Geometry="M24,8 A8,8 0 1 1 24,24 A8,8 0 1 1 24,8 M8,42 C8,22 40,22 40,42 Z"/>
+                </DrawingGroup>
+            </DrawingImage.Drawing>
+        </DrawingImage>
         <CornerRadius x:Key="UiRadius">4</CornerRadius>
         <CornerRadius x:Key="UiInnerRadius">3</CornerRadius>
+        <Style x:Key="ClubProfileChoice" TargetType="MenuItem">
+            <Setter Property="IsCheckable" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Row" Background="Transparent" Padding="10,9" CornerRadius="{DynamicResource UiRadius}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="22"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid Width="36" Height="36" Margin="0,0,11,0">
+                                    <Image Source="{TemplateBinding Icon}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality">
+                                        <Image.Clip><EllipseGeometry Center="18,18" RadiusX="18" RadiusY="18"/></Image.Clip>
+                                    </Image>
+                                    <Ellipse Stroke="{DynamicResource UiBorder}"/>
+                                </Grid>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{TemplateBinding Header}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource UiText}"/>
+                                    <TextBlock Text="{TemplateBinding Tag}" FontSize="12" Margin="0,2,2,0" TextWrapping="Wrap" Foreground="{DynamicResource UiSecondary}"/>
+                                </StackPanel>
+                                <TextBlock x:Name="Check" Grid.Column="2" Visibility="Hidden" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets"
+                                           FontSize="16" Foreground="{DynamicResource UiAccent}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource UiTint}"/>
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource UiHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Row" Property="Opacity" Value=".64"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <ContextMenu x:Key="ClubProfiles" Width="294" FontFamily="Segoe UI" HasDropShadow="True">
+            <ContextMenu.Template>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border Background="{DynamicResource UiPanel}" BorderBrush="{DynamicResource UiBorder}" BorderThickness="1"
+                            CornerRadius="{DynamicResource UiRadius}" Padding="6">
+                        <StackPanel>
+                            <TextBlock Text="Player Club profile" Foreground="{DynamicResource UiSecondary}" FontWeight="SemiBold"
+                                       FontSize="12" Margin="10,6,8,9"/>
+                            <ItemsPresenter/>
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </ContextMenu.Template>
+            <MenuItem Header="Online profile" Style="{StaticResource ClubProfileChoice}"/>
+            <MenuItem Header="Offline profile" Style="{StaticResource ClubProfileChoice}"/>
+        </ContextMenu>
         <Style x:Key="SectionHeading" TargetType="TextBlock">
             <Setter Property="FontSize" Value="16"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -308,9 +374,11 @@
                                         <Ellipse Width="28" Height="28" Margin="0,0,10,0" Stroke="#80FFFFFF" RenderOptions.BitmapScalingMode="HighQuality">
                                             <Ellipse.Fill><ImageBrush ImageSource="{Binding Source, ElementName=GameIcon}" Stretch="UniformToFill"/></Ellipse.Fill>
                                         </Ellipse>
-                                        <TextBlock x:Name="Account" Foreground="White" FontSize="13" FontWeight="SemiBold"
-                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock x:Name="Account" Foreground="White" FontSize="13" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock x:Name="ClubMode" Text="Player Club" Foreground="#DDE1F7" FontSize="11"/>
+                                        </StackPanel>
                                     </DockPanel>
                                 </Button>
                             </Grid>
@@ -343,8 +411,8 @@
                                 <Grid Width="380" HorizontalAlignment="Left" Margin="0,4,0,0">
                                     <Border Background="#68181029" CornerRadius="2" Margin="0,3"/>
                                     <Button x:Name="ProfileOpen" Style="{StaticResource QuietButton}" HorizontalAlignment="Right" Width="184"
-                                            MinHeight="40" Cursor="Hand" Padding="0" FontSize="12" FontWeight="Normal" Foreground="White" ToolTip="Edit coins, items and progress"
-                                            AutomationProperties.Name="Edit offline coins, items and progress" ToolTipService.ShowOnDisabled="True">
+                                            MinHeight="40" Cursor="Hand" Padding="0" FontSize="12" FontWeight="Normal" Foreground="White" ToolTip="Read the story, open photo mode or edit your offline save"
+                                            AutomationProperties.Name="Edit offline profile and open the library" ToolTipService.ShowOnDisabled="True">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="14" VerticalAlignment="Center" Margin="0,0,7,0"/>
                                             <AccessText Text="Edit offline _profile" />
@@ -421,18 +489,41 @@
                                         Content="Shop" ToolTip="Shop and Gacha" Visibility="Collapsed"/>
                                 <Button x:Name="ClubBrowse" DockPanel.Dock="Right" Style="{StaticResource HubAction}" Tag="&#xE77B;"
                                         Content="Profile" ToolTip="Profile, cards and inventory"/>
-                                <Grid Width="46" Height="46" Margin="0,0,12,0" VerticalAlignment="Center">
+                                <Button x:Name="ClubAvatar" Margin="0,0,10,0" VerticalAlignment="Center"
+                                        ToolTip="Open Player Club" AutomationProperties.Name="Player Club profile">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Grid Background="Transparent" Width="50" Height="50">
+                                                <Ellipse x:Name="Ring" Stroke="{DynamicResource UiAccent}" StrokeThickness="2" Opacity="0"/>
+                                                <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="Opacity" Value=".65"/></Trigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="Opacity" Value="1"/></Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                  <Grid Width="46" Height="46" VerticalAlignment="Center">
                                     <Image x:Name="GameIcon" Width="44" Height="44" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality">
                                         <Image.Clip><EllipseGeometry Center="22,22" RadiusX="22" RadiusY="22"/></Image.Clip>
                                     </Image>
                                     <Ellipse Stroke="{DynamicResource UiAccent}" Opacity=".56" Width="44" Height="44"/>
                                     <Ellipse x:Name="PresenceDot" Width="14" Height="14" Stroke="{DynamicResource UiBackground}" StrokeThickness="2"
                                              Fill="{DynamicResource UiMuted}" VerticalAlignment="Bottom" HorizontalAlignment="Right"/>
-                                </Grid>
-                                <StackPanel VerticalAlignment="Center">
+                                    <Ellipse x:Name="LocalDot" Width="14" Height="14" Stroke="{DynamicResource UiBackground}" StrokeThickness="2"
+                                             Fill="{DynamicResource UiMuted}" VerticalAlignment="Bottom" HorizontalAlignment="Right" Visibility="Collapsed"/>
+                                  </Grid>
+                                </Button>
+                                <Grid VerticalAlignment="Center">
+                                  <StackPanel x:Name="SocialSummary">
                                     <TextBlock x:Name="SocialTitle" Text="Server" Style="{StaticResource SectionHeading}" TextTrimming="CharacterEllipsis"/>
                                     <TextBlock x:Name="SocialDetail" Style="{StaticResource Detail}" MaxHeight="38" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
-                                </StackPanel>
+                                  </StackPanel>
+                                  <StackPanel x:Name="LocalSummary" Visibility="Collapsed">
+                                    <TextBlock x:Name="LocalTitle" Style="{StaticResource SectionHeading}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="LocalDetail" Style="{StaticResource Detail}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+                                  </StackPanel>
+                                </Grid>
                             </DockPanel>
                         </Border>
                         <Expander x:Name="Activity" Header="Activity log" Style="{StaticResource ActivityExpander}">

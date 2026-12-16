@@ -16,7 +16,11 @@ using Microsoft.Web.WebView2.Wpf;
 // communication with the running client stay in the launcher.
 internal sealed class CoinShopWindow
 {
-    private sealed class OfflineCatalog { public OfflineProfile.Item[] items { get; set; } }
+    private sealed class OfflineCatalog
+    {
+        public OfflineProfile.Item[] items { get; set; }
+        public int[] storeStock { get; set; }
+    }
     private sealed class Command
     {
         public string action { get; set; }
@@ -153,7 +157,8 @@ internal sealed class CoinShopWindow
             throw new InvalidDataException("Reopen the shop once your inventory is ready.");
         catalog = new SocialHub.CoinCatalog {
             enabled = true, balance = entry.counts["1"],
-            offers = result.items.Where(i => entry.counts.ContainsKey(i.id.ToString(CultureInfo.InvariantCulture)))
+            offers = result.items.Where(i => (result.storeStock == null || result.storeStock.Contains(i.id)) &&
+                entry.counts.ContainsKey(i.id.ToString(CultureInfo.InvariantCulture)))
                 .Select(i => new SocialHub.CoinOffer { id = i.id, name = i.name,
                     count = entry.counts[i.id.ToString(CultureInfo.InvariantCulture)] }).ToArray()
         };
@@ -203,8 +208,26 @@ internal sealed class CoinShopWindow
             var command = json.Deserialize<Command>(args.WebMessageAsJson);
             if (command == null) return;
             if (command.action == "close") { dialog.Close(); return; }
-            if (command.action == "gems" && !offline && !busy)
+            if (command.action == "gems" && !busy)
             {
+                if (offline)
+                {
+                    busy = true;
+                    waiting = new TaskCompletionSource<ShopWindow.Event>();
+                    try
+                    {
+                        owner.ShopCommand(entry.token, "switch");
+                        if (await Task.WhenAny(waiting.Task, Task.Delay(25000)) != waiting.Task)
+                            throw new InvalidOperationException("Reopen the shop to check your balance.");
+                        var reply = await waiting.Task;
+                        if (reply.action != "offline-shop")
+                            throw new InvalidOperationException(reply.error ?? "Could not open the Gem Shop.");
+                        entry.action = reply.action;
+                        entry.balance = reply.balance;
+                        entry.infinite = reply.infinite;
+                    }
+                    finally { waiting = null; busy = false; }
+                }
                 OpenGems = true;
                 dialog.Close();
                 return;

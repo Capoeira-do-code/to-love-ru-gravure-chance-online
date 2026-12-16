@@ -2,26 +2,51 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       Background="#A70B0C18" KeyboardNavigation.TabNavigation="Cycle"
       AutomationProperties.Name="Confirm end of game session">
-    <Border Style="{StaticResource UiPanelBorder}" VerticalAlignment="Center" HorizontalAlignment="Center"
-            Margin="20" Padding="24" MaxWidth="402">
-        <StackPanel>
-            <Border Width="42" Height="42" HorizontalAlignment="Left" CornerRadius="{DynamicResource UiRadius}"
-                    Background="{DynamicResource UiTint}">
-                <TextBlock Text="&#xE7FC;" FontFamily="Segoe MDL2 Assets" FontSize="20" Foreground="{DynamicResource UiAccent}"
-                           VerticalAlignment="Center" HorizontalAlignment="Center"/>
-            </Border>
-            <TextBlock Text="Close the game?" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource UiText}" Margin="0,12,0,0"/>
-            <TextBlock Text="This will end your current session. Any unsaved progress may be lost." TextWrapping="Wrap" FontSize="14"
-                       LineHeight="21" Foreground="{DynamicResource UiMuted}" Margin="0,12,0,16"/>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button x:Name="KeepPlaying" Content="Keep playing" Style="{StaticResource UiButton}" IsDefault="True"/>
-                <Button x:Name="CloseGame" Style="{StaticResource UiDangerButton}" Margin="10,0,0,0" AutomationProperties.Name="Close game">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,0,9,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="Close game"/>
+    <Grid.Resources>
+        <PathGeometry x:Key="ActionEdge" Figures="M0,9 L9,0 170,0 170,35 161,44 0,44 Z"/>
+    </Grid.Resources>
+    <Border Style="{StaticResource UiPanelBorder}" VerticalAlignment="Center"
+            Margin="16" Padding="0" CornerRadius="4" MaxWidth="426">
+        <Grid>
+            <Path HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,3,0"
+                  Fill="{DynamicResource UiTint}" Data="M0,0 H7 L0,14 H-7 Z M12,0 H19 L12,14 H5 Z M24,0 H42 L35,14 H17 Z"/>
+            <StackPanel Margin="22,24,22,22">
+                <DockPanel Margin="0,0,0,24">
+                    <Grid Width="54" Height="54" Margin="0,0,15,0" VerticalAlignment="Center">
+                        <Path Fill="{DynamicResource UiDangerFill}" Data="M0,11 L11,0 H54 V43 L43,54 H0 Z"/>
+                        <Path Stroke="{DynamicResource UiDanger}" StrokeThickness="2.6"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Data="M27,14 V26 M19.8,18.3 A12,12 0 1 0 34.2,18.3"/>
+                    </Grid>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Close the game?" FontSize="23" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource UiText}" TextWrapping="Wrap"/>
+                        <TextBlock Text="You may lose unsaved progress." TextWrapping="Wrap" FontSize="14"
+                                   Foreground="{DynamicResource UiSecondary}" Margin="0,4,0,0"/>
                     </StackPanel>
-                </Button>
+                </DockPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="9*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="11*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="CloseGame" Style="{StaticResource UiDangerButton}" Template="{DynamicResource ActionSurface}"
+                            Height="44" FontSize="14" Padding="6,0" AutomationProperties.Name="Close game">
+                        <StackPanel Orientation="Horizontal">
+                            <Rectangle Fill="{DynamicResource UiDanger}" Width="10" Height="10" Margin="0,2,9,0"/>
+                            <TextBlock Text="Close game"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="KeepPlaying" Grid.Column="2" Style="{StaticResource UiPrimaryButton}" Template="{DynamicResource ActionSurface}"
+                            Height="44" FontSize="14" Padding="6,0" IsDefault="True" ToolTip="Esc" AutomationProperties.Name="Keep playing">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="M0,0 L10,6 0,12 Z" Fill="{DynamicResource UiOnAccent}" VerticalAlignment="Center" Margin="0,2,9,0"/>
+                            <TextBlock Text="Keep playing"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
             </StackPanel>
-        </StackPanel>
+        </Grid>
     </Border>
 </Grid>

@@ -26,6 +26,7 @@
     [switch]$DisableSsrGacha,
     [switch]$AnimateHomeCharacter,
     [switch]$OfflineFreeShotCamera,
+    [switch]$OfflinePanShotCamera,
     [switch]$BaseSuit,
     [ValidatePattern('\A(?:all|none|[0-9]{7}(?:,[0-9]{7})*)\z')][string]$SeasonalEvents = 'all',
     [switch]$IncludeTrainingEvents,
@@ -35,9 +36,12 @@
     [switch]$SkipTutorial,
     [switch]$SkipGameplay,
     [switch]$UnlockQuests,
-    [ValidateSet('list', 'save', 'collection')][string]$OfflineProfileAction,
+    [ValidateSet('list', 'save', 'collection', 'inventory', 'wallet', 'activities')][string]$OfflineProfileAction,
     [switch]$LiveCollection,
-    [int]$CollectionPhoto,
+    [long]$CollectionPhoto,
+    [switch]$CollectionLibrary,
+    [int]$StoryEpisode,
+    [int]$UnlockStory,
     [switch]$StopClient,
     [switch]$PrepareDataOnly,
     [switch]$PrepareServerDataOnly,
@@ -180,6 +184,9 @@ if ($AnimateHomeCharacter -and $modeCount -gt 0 -and -not $ClientOnly) {
 if ($OfflineFreeShotCamera -and (-not $Offline -or $StopClient -or $OfflineProfileAction)) {
     throw 'OfflineFreeShotCamera requires an Offline launch.'
 }
+if ($OfflinePanShotCamera -and (-not $Offline -or $StopClient -or $OfflineProfileAction)) {
+    throw 'OfflinePanShotCamera requires an Offline launch.'
+}
 if ($PSBoundParameters.ContainsKey('SeasonalEvents') -and
     ($Offline -or ($modeCount -gt 0 -and -not $ServerOnly))) {
     throw 'SeasonalEvents requires a local server.'
@@ -289,7 +296,7 @@ try {
     }
 
     # Match install_android_tools.ps1 without downloading tools for an existing device.
-    if (-not $SdkRoot -and ($StopClient -or ($OfflineProfileAction -eq 'collection' -and $LiveCollection))) {
+    if (-not $SdkRoot -and ($StopClient -or ($OfflineProfileAction -in 'collection','wallet','activities' -and $LiveCollection))) {
         $defaultSdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
         $siblingSdk = Join-Path (Split-Path $installation -Parent) 'fitness-challenge\.tools\android-build\sdk'
         $SdkRoot = @((Join-Path $state 'sdk'), $env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, $defaultSdk, $siblingSdk) |
@@ -306,6 +313,9 @@ try {
                 '--directory', (Join-Path $state 'offline-device'), '--revival-apk', $revivalApk)
             if ($English) { $viewerArgs += '--english' }
             if ($CollectionPhoto) { $viewerArgs += @('--photo', [string]$CollectionPhoto) }
+            if ($CollectionLibrary) { $viewerArgs += '--library' }
+            if ($StoryEpisode) { $viewerArgs += @('--story-episode', [string]$StoryEpisode) }
+            if ($UnlockStory) { $viewerArgs += @('--unlock-story', [string]$UnlockStory) }
             if ($LiveCollection) {
                 if (-not $SdkRoot) { throw 'No existing Android SDK was found for the live Offline collection.' }
                 $viewerArgs += @('--adb', (Join-Path $SdkRoot 'platform-tools\adb.exe'), '--serial', "emulator-$EmulatorPort")
@@ -316,6 +326,10 @@ try {
         }
         $editorArgs = @('-B', (Join-Path $project 'tools\offline_profile.py'), $OfflineProfileAction,
             '--directory', (Join-Path $state 'offline-device'), '--revival-apk', $revivalApk)
+        if ($OfflineProfileAction -in 'wallet','activities' -and $LiveCollection) {
+            if (-not $SdkRoot) { throw 'No existing Android SDK was found for the live Offline wallet.' }
+            $editorArgs += @('--adb', (Join-Path $SdkRoot 'platform-tools\adb.exe'), '--serial', "emulator-$EmulatorPort")
+        }
         if ($English) { $editorArgs += '--english' }
         if ($OfflineProfileAction -eq 'list') { & $python @editorArgs }
         else { [Console]::In.ReadToEnd() | & $python @editorArgs }
@@ -818,15 +832,17 @@ try {
             & $python @gameplayArgs
             if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the offline gameplay fixes.' }
         }
-        if ($OfflineFreeShotCamera) {
+        if ($OfflineFreeShotCamera -or $OfflinePanShotCamera) {
             # The optional camera builds on the verified cache even on first use.
             $shotArgs = @('-B', (Join-Path $project 'tools\offline_shot_camera.py'), '--state-root', $state)
             if ($English) { $shotArgs += '--english' }
             if ($AnimateHomeCharacter) { $shotArgs += '--animate-home' }
             if ($IncludeTrainingEvents) { $shotArgs += '--include-training-events' }
+            if ($OfflinePanShotCamera) { $shotArgs += '--pan' }
             & $python @shotArgs
-            if ($LASTEXITCODE -ne 0) { throw 'Could not prepare continuous Offline Shot rotation.' }
-            $deviceArgs.OfflineFreeShotCamera = $true
+            if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the Offline Shot camera.' }
+            if ($OfflinePanShotCamera) { $deviceArgs.OfflinePanShotCamera = $true }
+            else { $deviceArgs.OfflineFreeShotCamera = $true }
         }
         $deviceArgs.FixOfflineTutorial = $true
         $deviceArgs.ProgressPython = $python

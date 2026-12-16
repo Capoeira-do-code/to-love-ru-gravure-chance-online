@@ -46,8 +46,8 @@ internal sealed class GameWindow : Window
     }
 
     private readonly Button profile;
-    private Window document;
-    private bool sharingCard;
+    private Grid document;
+    private Window cardPreview;
     public event Action EditProfile
     {
         add { profile.Visibility = Visibility.Visible; editProfile += value; }
@@ -80,7 +80,8 @@ internal sealed class GameWindow : Window
     private Connection active;
     private bool closed;
     private bool shownFrame;
-    private bool pointing, pinching;
+    private bool pointing, pinching, panning;
+    internal bool PanShotCamera { get; set; }
     private bool pendingProfileClick;
     private Point profilePress;
     private double pinchStart;
@@ -133,8 +134,10 @@ internal sealed class GameWindow : Window
         {
             if (ending || !IsVisible) return;
             args.Cancel = true;
+            if (cardPreview != null) cardPreview.Close();
             ReleasePointer(lastPoint);
             layout.IsEnabled = false;
+            if (document != null) document.IsEnabled = false;
             confirmation.Visibility = Visibility.Visible;
             keepPlaying.Focus();
         };
@@ -378,6 +381,12 @@ internal sealed class GameWindow : Window
     private void CancelClose()
     {
         confirmation.Visibility = Visibility.Collapsed;
+        if (document != null)
+        {
+            document.IsEnabled = true;
+            ((TextBox)document.FindName("Document")).Focus();
+            return;
+        }
         layout.IsEnabled = true;
         viewport.Focus();
     }
@@ -618,16 +627,36 @@ internal sealed class GameWindow : Window
         Buffer.BlockCopy(packet, 1, image, 0, image.Length);
         Dispatcher.BeginInvoke(new Action(delegate
         {
-            if (!ReferenceEquals(active, connection) || !IsVisible || !IsEnabled || sharingCard || document != null) return;
-            ReleasePointer(lastPoint);
-            sharingCard = true;
-            try { CardShareWindow.Show(this, image, SavePhotoCard); }
-            finally
-            {
-                sharingCard = false;
-                if (!closed) viewport.Focus();
-            }
+            if (ReferenceEquals(active, connection) && IsVisible && IsEnabled && layout.IsEnabled) ShowCard(image);
         }));
+    }
+
+    private void ShowCard(byte[] image)
+    {
+        ReleasePointer(lastPoint);
+        try
+        {
+            ShowCardPreview(CardShareWindow.Create(this, image, SavePhotoCard));
+        }
+        catch (Exception error)
+        {
+            System.Diagnostics.Trace.WriteLine(error);
+            cardPreview = null;
+            if (!closed) ShowDocument("Photo card", "Could not open this photo card. Try capturing it again.");
+        }
+    }
+
+    private void ShowCardPreview(Window preview)
+    {
+        preview.Closed += delegate
+        {
+            cardPreview = null;
+            layout.IsEnabled = document == null && !confirmation.IsVisible;
+            if (!closed && IsActive && layout.IsEnabled) viewport.Focus();
+        };
+        cardPreview = preview;
+        layout.IsEnabled = false;
+        preview.Show();
     }
 
     public void ShopCommand(string token, string command, int id = 0, int quantity = 0)
@@ -647,7 +676,7 @@ internal sealed class GameWindow : Window
         if (data == null || string.IsNullOrEmpty(data.token) || data.token.Length > 128) return;
         Dispatcher.BeginInvoke(new Action(delegate
         {
-            if (!ReferenceEquals(active, connection) || !IsVisible || sharingCard || document != null || MenuReceived == null) return;
+            if (!ReferenceEquals(active, connection) || !IsVisible || !layout.IsEnabled || MenuReceived == null) return;
             ReleasePointer(lastPoint);
             MenuReceived(data);
         }));
@@ -661,33 +690,83 @@ internal sealed class GameWindow : Window
             title.Length > 100 || !fields.TryGetValue("text", out body) || string.IsNullOrEmpty(body)) return;
         Dispatcher.BeginInvoke(new Action(delegate
         {
-            if (ReferenceEquals(active, connection) && IsVisible && !sharingCard && document == null) ShowDocument(title, body);
+            if (ReferenceEquals(active, connection) && IsVisible && cardPreview == null && document == null)
+                ShowDocument(title, body);
         }));
     }
 
     private void ShowDocument(string title, string body)
     {
         ReleasePointer(lastPoint);
+        // Keep this notice inside the game that opened it. A WPF ShowDialog
+        // also disables Home, Settings, Club and any other running session.
+        Grid sheet;
         using (var stream = typeof(GameWindow).Assembly.GetManifestResourceStream("GameDocument.xaml"))
-            document = (Window)System.Windows.Markup.XamlReader.Load(stream);
-        try
+            sheet = (Grid)System.Windows.Markup.XamlReader.Load(stream);
+        bool transfer = title == "Transfer Data" || title == "データ引き継ぎ";
+        bool compact = body.Length <= 320;
+        bool japanese = title[0] >= 0x3000;
+        var dismiss = (Button)sheet.FindName("Dismiss");
+        dismiss.Content = japanese ? "ゲームに戻る" : "Back to game";
+        dismiss.Click += delegate { CloseDocument(); };
+        ((TextBlock)sheet.FindName("Heading")).Text = title;
+        var text = (TextBox)sheet.FindName("Document");
+        AutomationProperties.SetName(text, title);
+        text.Text = body;
+        if (compact)
         {
-            document.Title = title;
-            document.Owner = this;
-            document.Icon = Icon;
-            document.MaxHeight = SystemParameters.WorkArea.Height;
-            ((TextBlock)document.FindName("Heading")).Text = title;
-            var text = (TextBox)document.FindName("Document");
-            AutomationProperties.SetName(text, title);
-            text.Text = body;
-            text.ScrollToHome();
-            document.ShowDialog();
+            ((Border)sheet.FindName("Sheet")).MaxWidth = 426;
+            ((TextBlock)sheet.FindName("Symbol")).Text = transfer ? "\uE8B7" : "\uE946";
+            ((StackPanel)sheet.FindName("ReaderControls")).Visibility = Visibility.Collapsed;
+            if (transfer)
+            {
+                var mode = (TextBlock)sheet.FindName("OfflineLabel");
+                mode.Text = japanese ? "オフライン" : "Offline";
+                mode.Visibility = Visibility.Visible;
+            }
         }
-        finally
+        else
         {
-            document = null;
-            if (!closed) viewport.Focus();
+            var smaller = (Button)sheet.FindName("Smaller");
+            var larger = (Button)sheet.FindName("Larger");
+            var top = (Button)sheet.FindName("Start");
+            if (japanese)
+            {
+                smaller.ToolTip = "文字を小さく";
+                larger.ToolTip = "文字を大きく";
+                top.ToolTip = "先頭へ";
+            }
+            Action<int> resize = delta =>
+            {
+                text.FontSize = Math.Max(13, Math.Min(23, text.FontSize + delta));
+                TextBlock.SetLineHeight(text, text.FontSize * 1.6);
+                smaller.IsEnabled = text.FontSize > 13;
+                larger.IsEnabled = text.FontSize < 23;
+            };
+            smaller.Click += delegate { resize(-2); };
+            larger.Click += delegate { resize(2); };
+            top.Click += delegate { text.Select(0, 0); text.ScrollToHome(); text.Focus(); };
         }
+        document = sheet;
+        layout.IsEnabled = false;
+        // The confirmation overlay remains above the document if Alt+F4
+        // is pressed while reading. Cancel returns to the same scroll offset.
+        sheet.IsEnabled = !confirmation.IsVisible;
+        ((Grid)Content).Children.Insert(1, sheet);
+        if (sheet.IsEnabled && IsActive)
+        {
+            if (compact) dismiss.Focus();
+            else text.Focus();
+        }
+    }
+
+    private void CloseDocument()
+    {
+        if (document == null) return;
+        ((Grid)Content).Children.Remove(document);
+        document = null;
+        layout.IsEnabled = !confirmation.IsVisible;
+        if (layout.IsEnabled && !closed) viewport.Focus();
     }
 
     private void QueueStatus(Connection connection, long sequence, string text, bool background)
@@ -898,6 +977,8 @@ internal sealed class GameWindow : Window
     {
         pointing = true;
         pinching = right;
+        // Lock the gesture until mouse-up, even if Shift is released first.
+        panning = right && PanShotCamera && (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
         pinchStart = point.Y;
         pinchCenter = new Point(Math.Max(.32, Math.Min(.68, point.X)), point.Y);
         lastPoint = point;
@@ -911,7 +992,7 @@ internal sealed class GameWindow : Window
     // localized labels or the player's current Energy and EXP amounts.
     private bool OnProfileHud(Point point)
     {
-        if (ProfileRequested == null || !IsEnabled || closed || sharingCard || document != null || controls.IsMouseOver ||
+        if (ProfileRequested == null || !IsEnabled || !layout.IsEnabled || closed || controls.IsMouseOver ||
             statusPanel.Visibility != Visibility.Collapsed) return false;
         double x = point.X * 540, y = point.Y * 960;
         bool rank = x >= 23 && x <= 113 && y >= 3 && y <= 109;
@@ -1011,6 +1092,7 @@ internal sealed class GameWindow : Window
         if (!pendingProfileClick) SendPointer("up", point);
         pendingProfileClick = false;
         pinching = false;
+        panning = false;
         viewport.ReleaseMouseCapture();
     }
 
@@ -1031,9 +1113,24 @@ internal sealed class GameWindow : Window
         return true;
     }
 
+    // Send a two-finger drag through the normal touch bridge. Quantize the
+    // midpoint and radius in device pixels so rounding cannot cause zoom.
+    private static object PanGesture(string phase, Point point, int width)
+    {
+        double span = Math.Max(16, width - 1);
+        double radius = Math.Round(span / 8);
+        double mid = Math.Max(radius + 1, Math.Min(span - radius - 1, Math.Round(point.X * span)));
+        return new { type = "pinch", phase = phase, x = mid / span, y = point.Y, radius = radius / span };
+    }
+
     private void SendPointer(string phase, Point point)
     {
-        if (pinching)
+        if (panning)
+        {
+            var frame = picture.Source as BitmapSource;
+            Enqueue(PanGesture(phase, point, frame == null ? 540 : frame.PixelWidth), phase == "move");
+        }
+        else if (pinching)
         {
             double radius = Math.Max(.022, Math.Min(.31, .155 + (pinchStart - point.Y) * .85));
             Enqueue(new { type = "pinch", phase = phase, x = pinchCenter.X, y = pinchCenter.Y, radius = radius }, phase == "move");
@@ -1052,6 +1149,16 @@ internal sealed class GameWindow : Window
             }
             return;
         }
+        if (document != null)
+        {
+            if (args.Key == Key.Escape || args.Key == Key.BrowserBack)
+            {
+                CloseDocument();
+                args.Handled = true;
+            }
+            return;
+        }
+        if (cardPreview != null) return;
         if (args.Key == Key.F10 || args.SystemKey == Key.F10)
         {
             if (!args.IsRepeat)
@@ -1106,7 +1213,7 @@ internal sealed class GameWindow : Window
 
     private bool CanControl()
     {
-        return active != null && active.Playable && active.Socket.State == WebSocketState.Open
+        return layout.IsEnabled && active != null && active.Playable && active.Socket.State == WebSocketState.Open
             && picture.Source != null;
     }
 

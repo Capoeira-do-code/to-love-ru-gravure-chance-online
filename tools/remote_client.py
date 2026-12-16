@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import select
 import socket
@@ -19,7 +20,10 @@ from threading import BoundedSemaphore, Event, Lock, Thread, Timer
 from time import monotonic, perf_counter
 from urllib.parse import urlsplit
 
-from game_transport import GAME_HOSTS, LAUNCHER_GAME, SERVICE_HEALTH, SERVICE_PROTOCOL, TUNNEL_ACCEPTED, copy_game_stream
+from game_transport import (
+    GAME_HOSTS, LAUNCHER_GAME, LAUNCHER_VERSION_HEADER, SERVICE_HEALTH, SERVICE_PROTOCOL, TUNNEL_ACCEPTED,
+    channel_version, copy_game_stream, update_message, version_key,
+)
 
 
 BOOTSTRAP_ROUTE = "/api/MemberCheckState"
@@ -27,6 +31,26 @@ BOOTSTRAP_FIXTURE = Path(__file__).with_name("fixtures") / "boot-response-1.11.2
 RELAY_FIRST_RESPONSE_TIMEOUT = 8
 RELAY_PROBE_TIMEOUT = 3
 RELAY_PROBE_INTERVAL = 3
+VERSION_ENV = "GRAVURE_LAUNCHER_VERSION"
+
+
+def installed_launcher_version() -> str:
+    # Release archives embed the channel in the EXE. The source checkout can
+    # also run the transport directly, without a desktop launcher.
+    version = os.environ.get(VERSION_ENV)
+    if version is None:
+        try:
+            return channel_version()
+        except FileNotFoundError:
+            raise ValueError("Open the updated launcher to play online.") from None
+    version_key(version)
+    return version
+
+
+class LauncherUpdateRequired(ValueError):
+    def __init__(self, installed: str, minimum: str):
+        super().__init__(update_message(installed, minimum))
+        self.minimum = minimum
 
 
 class RemoteCheckFailure(ValueError):
@@ -42,7 +66,7 @@ def _check_stage(stage: str, enabled: bool):
         return
     try:
         yield
-    except RemoteCheckFailure:
+    except (LauncherUpdateRequired, RemoteCheckFailure):
         raise
     except (OSError, ValueError, HTTPException) as cause:
         raise RemoteCheckFailure(stage, cause) from cause
@@ -72,14 +96,15 @@ def check_server(host: str, port: int, ca_file: Path, locale: str) -> tuple[str,
 
 def check_direct_server(
     host: str, port: int, ca_file: Path, locale: str | None, *, verify_bootstrap: bool = False,
-    availability: RelayAvailability | None = None,
+    availability: RelayAvailability | None = None, launcher_version: str | None = None,
 ) -> tuple[tuple[str, int], str]:
     with _check_stage("game-certificate", verify_bootstrap):
         context = trusted_context(ca_file)
     with _check_stage("direct-connection", verify_bootstrap):
         with socket.create_connection((host, port), timeout=5) as remote:
             endpoint = remote.getpeername()[:2]
-            verified_locale = check_game_stream(remote, context, locale, diagnose=verify_bootstrap)
+            verified_locale = check_game_stream(remote, context, locale, diagnose=verify_bootstrap,
+                                                launcher_version=launcher_version)
     if verify_bootstrap:
         with _check_stage("bootstrap", True):
             with socket.create_connection(endpoint, timeout=5) as remote:
@@ -87,7 +112,8 @@ def check_direct_server(
     if availability is not None:
         def verify_health() -> None:
             with socket.create_connection(endpoint, timeout=RELAY_PROBE_TIMEOUT) as remote:
-                check_game_stream(remote, context, verified_locale, probe_timeout=RELAY_PROBE_TIMEOUT)
+                check_game_stream(remote, context, verified_locale, probe_timeout=RELAY_PROBE_TIMEOUT,
+                                  launcher_version=launcher_version)
 
         availability.check_health = verify_health
     return endpoint, verified_locale
@@ -102,7 +128,7 @@ def interrupt_probe(stream: socket.socket) -> None:
 
 def check_game_stream(
     remote: socket.socket, context: ssl.SSLContext, locale: str | None, *, diagnose: bool = False,
-    probe_timeout: float | None = None,
+    probe_timeout: float | None = None, launcher_version: str | None = None,
 ) -> str:
     game_hostname = GAME_HOSTS[0]
     with closing(HTTPConnection(game_hostname, timeout=5)) as connection, ExitStack() as cleanup:
@@ -133,6 +159,12 @@ def check_game_stream(
             if (not isinstance(health, dict) or health.get("protocol") != SERVICE_PROTOCOL
                     or health.get("locale") not in ("en", "ja")):
                 raise ValueError("The endpoint is not a compatible Workshop server.")
+        # Older servers published only protocol and locale. Check the trusted
+        # game endpoint before starting Android or persisting a public CA.
+        if launcher_version is not None and "minimumLauncherVersion" in health:
+            minimum = health["minimumLauncherVersion"]
+            if version_key(launcher_version) < version_key(minimum):
+                raise LauncherUpdateRequired(launcher_version, minimum)
         if locale is not None and health["locale"] != locale:
             raise ValueError("Set the launcher language to match the server's catalog (English or Japanese).")
         return health["locale"]
@@ -218,9 +250,14 @@ def direct_forward(endpoint: tuple[str, int], client: socket.socket, *,
                 upstream_failed()
 
 
-def bound_forward(open_stream, context: ssl.SSLContext, binding: str, client: socket.socket, *, availability=None):
+def bound_forward(open_stream, context: ssl.SSLContext, binding: str, client: socket.socket, *,
+                  availability=None, launcher_version=None):
     """Keep the original TLS stream opaque, including on the public WebSocket route."""
+    if launcher_version is None:
+        launcher_version = installed_launcher_version()
+    version_key(launcher_version)
     request = (f"CONNECT {LAUNCHER_GAME} HTTP/1.1\r\nHost: {GAME_HOSTS[0]}\r\n"
+               f"{LAUNCHER_VERSION_HEADER}: {launcher_version}\r\n"
                f"X-Launcher-Binding: {binding}\r\n\r\n").encode("ascii")
     try:
         with open_stream() as remote, context.wrap_socket(remote, server_hostname=GAME_HOSTS[0]) as secure:
@@ -347,13 +384,16 @@ def public_transport(
 
 def check_public_server(
     url: str, requested_locale: str | None, ca_output: Path | None, *, verify_bootstrap: bool = False,
-    availability: RelayAvailability | None = None, binding: str | None = None,
+    availability: RelayAvailability | None = None, binding: str | None = None, launcher_version: str | None = None,
 ) -> tuple[Callable[[socket.socket], None], str]:
+    if binding and launcher_version is None:
+        launcher_version = installed_launcher_version()
     forward, probe_stream, game_tls, pem, locale = public_transport(
         url, requested_locale, verify_bootstrap=verify_bootstrap, availability=availability,
     )
     with probe_stream() as probe:
-        native_locale = check_game_stream(probe, game_tls, None, diagnose=verify_bootstrap)
+        native_locale = check_game_stream(probe, game_tls, None, diagnose=verify_bootstrap,
+                                          launcher_version=launcher_version)
     if native_locale != locale:
         with _check_stage("game-health", verify_bootstrap):
             raise ValueError("The game locale does not match the published connection settings.")
@@ -366,11 +406,13 @@ def check_public_server(
     if availability is not None:
         def verify_health() -> None:
             with probe_stream(RELAY_PROBE_TIMEOUT) as probe:
-                check_game_stream(probe, game_tls, locale, probe_timeout=RELAY_PROBE_TIMEOUT)
+                check_game_stream(probe, game_tls, locale, probe_timeout=RELAY_PROBE_TIMEOUT,
+                                  launcher_version=launcher_version)
 
         availability.check_health = verify_health
     if binding:
-        forward = partial(bound_forward, probe_stream, game_tls, binding, availability=availability)
+        forward = partial(bound_forward, probe_stream, game_tls, binding, availability=availability,
+                          launcher_version=launcher_version)
     return forward, locale
 
 
@@ -647,18 +689,25 @@ def main() -> None:
         # The launcher decodes redirected connection diagnostics as UTF-8.
         sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
+        # A desktop launch must identify the running EXE. An old binary
+        # beside newer scripts cannot inherit the checkout's channel.
+        if args.binding and VERSION_ENV not in os.environ:
+            raise ValueError("Your launcher did not report its version. Update the launcher to play online.")
+        version = installed_launcher_version() if VERSION_ENV in os.environ else None
         if args.server_url:
             forward, locale = check_public_server(args.server_url, args.locale, args.ca,
                                                   verify_bootstrap=args.discover_locale, availability=availability,
-                                                  binding=args.binding)
+                                                  binding=args.binding, launcher_version=version)
         else:
-            address, locale = check_direct_server(args.host, args.port, args.ca,
-                                                  args.locale, verify_bootstrap=args.discover_locale, availability=availability)
+            address, locale = check_direct_server(args.host, args.port, args.ca, args.locale,
+                                                  verify_bootstrap=args.discover_locale, availability=availability,
+                                                  launcher_version=version)
             forward = partial(direct_forward, address,
                               upstream_failed=availability.transport_failed if availability is not None else None)
             if args.binding:
                 forward = partial(bound_forward, partial(socket.create_connection, address, timeout=5),
-                                  trusted_context(args.ca), args.binding, availability=availability)
+                                  trusted_context(args.ca), args.binding, availability=availability,
+                                  launcher_version=version)
         if args.ready:
             run_relay(forward, args.ready, args.handoff, args.parent_pid, availability)
         elif args.discover_locale:
@@ -666,7 +715,9 @@ def main() -> None:
     except (OSError, ValueError, HTTPException) as error:
         address = args.server_url or f"{args.host}:{args.port}"
         message = f"Remote server {address}: {error}"
-        if isinstance(error, RemoteCheckFailure):
+        if isinstance(error, LauncherUpdateRequired):
+            message = f"GRAVURE_LAUNCHER_UPDATE={error.minimum}\n{error}"
+        elif isinstance(error, RemoteCheckFailure):
             message = f"[gravure:{error.stage}] {message}"
         if args.ready:
             publish_status(args.ready, {"error": message})

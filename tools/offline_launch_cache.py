@@ -5,21 +5,21 @@ import hashlib
 from pathlib import Path
 
 
-# Same shop-entry-v7 releases as Set-PauseTextLanguage. Keyed by
+# Same shop-entry-v8 releases as Set-PauseTextLanguage. Keyed by
 # (animate_home, include_training_events), with Japanese then English digests.
 GAMEPLAY = {
     (False, False): ("offline-seasonal/v1/normal",
-                     "a8ae38c6826349c097239f137a3fc1fe439bc5adbd9c6ee0ba000a11614aca4c",
-                     "b4d0c9476806a2d2ee6bdb9d221c70215e50b9251142c297b5b70af4910e1987"),
+                     "94047d58e428e696eaaa5c3eca5bf349fef7efb87d40665c027d40c04ef537f6",
+                     "f650726773d319b2845708e8505a8c84a086a6c762db0a33ec7cf9118735a9f9"),
     (True, False): ("offline-seasonal/v7/animated",
-                    "b1a876091663dfa5d50c2968444517ed7c61db2e776279e8c63105abc43b07e2",
-                    "11e4024c5d60ce4e6d505c98d077c335b601fca419e96d4dccae365c59f7ef6c"),
+                    "c1e43c2a0f52f94decdfcac4af55d833d78b89ebe537987d95d9cfd317dd4e8d",
+                    "bd5eb383747a7e16459eb3f77a6a4ecad4f7a7e6877aeba7666e4f8a3c86b373"),
     (False, True): ("offline-gameplay/v13",
-                    "3b6f386fb34d14e93f38cefca2a2b2248e7389a2fb57f356cb6f159c503925cf",
-                    "bd01aae1ca51efc9368a09cb660f1358d1805be7928351c8503aefeddd183e16"),
+                    "80ac482f0ad6dd1a2b32eada00fb402e4b7d897feea225480a880619146914a4",
+                    "f0c336d4a1b1461113e5f5c93279df7a3a31f510b4a41c617624f4b66cb2cb5f"),
     (True, True): ("offline-home-live/v9",
-                   "d0df1619a5c409b65d18c168664c288325ca16b90b9c2ccb95383a5324b8371f",
-                   "084e8562ddb21508ef57e739eee945d8a44a04bf320fbecf713dec8c42a7ddf3"),
+                   "c8a7d5e4781edffb5b49dd1b5c542f5ff07167c5f2f56d850d13214e9816bdab",
+                   "fa62d5c33b1dea88cc75781f7bf1ae66f4be5634369f186e66cdcbe50609eac3"),
 }
 STOCK_CATALOG = "a08771fd33e05691d68ad5a2f3c49734b65a7b045d06010685a14ce31f87811d"
 ENGLISH_RELEASE = "ea19998d0ea7a79614da207b3d8f39006254964258d17adc40ba33f455de6426"
@@ -58,7 +58,7 @@ def cache_status(state: Path, *, english: bool, animate_home: bool, include_trai
     """Keep verified textures and catalogs when only the native Shop release changed."""
     root = state.resolve() / "localization"
     release, stock_hash, english_hash = GAMEPLAY[animate_home, include_training_events]
-    library = root / release / "retake-stats-v1" / "shop-entry-v7"
+    library = root / release / "retake-stats-v1" / "shop-entry-v8"
     try:
         if check_resources:
             # Resolve-GamePackages has already checked the APK. The ordinary

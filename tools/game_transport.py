@@ -22,6 +22,31 @@ LAUNCHER_SOCIAL = "/local/workshop/social"
 LAUNCHER_GAME = "/local/workshop/game"
 TUNNEL_ACCEPTED = b"HTTP/1.1 200 Connection Established\r\n\r\n"
 SERVICE_PROTOCOL = "gravure-workshop/1"
+LAUNCHER_VERSION_HEADER = "X-Launcher-Version"
+
+
+def version_key(value: str) -> tuple[int, int, int]:
+    """Match the launcher's canonical three-component System.Version format."""
+    if isinstance(value, str) and len(value) <= 32 and value.isascii():
+        parts = value.split(".")
+        if len(parts) == 3 and all(p.isdecimal() and str(int(p)) == p and int(p) <= 2147483647 for p in parts):
+            return int(parts[0]), int(parts[1]), int(parts[2])
+    raise ValueError("Invalid launcher version. Expected a version such as 1.0.7.")
+
+
+def channel_version(path: Path | None = None) -> str:
+    """The game host uses its own build metadata, independent of any connecting client."""
+    if path is None:
+        path = Path(__file__).with_name("launcher") / "ClientChannel.json"
+    channel = json.loads(path.read_text(encoding="utf-8-sig"))
+    version = channel.get("version") if isinstance(channel, dict) else None
+    version_key(version)
+    return version
+
+
+def update_message(installed: str | None, minimum: str) -> str:
+    current = f"You have v{installed}." if installed else "The launcher did not report a valid version."
+    return f"Online play requires launcher v{minimum} or later. {current} Update the launcher and try again."
 
 
 def check_guest_slot(port: int, certificate_dir: Path, guest_slot: str) -> None:

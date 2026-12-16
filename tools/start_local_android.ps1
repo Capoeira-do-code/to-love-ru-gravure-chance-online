@@ -29,6 +29,7 @@ param(
     [switch]$BaseSuit,
     [switch]$AnimateHomeCharacter,
     [switch]$OfflineFreeShotCamera,
+    [switch]$OfflinePanShotCamera,
     [switch]$IncludeTrainingEvents,
     [switch]$FixConnectedRegistrationDate,
     [switch]$English,
@@ -58,6 +59,9 @@ if ($IncludeTrainingEvents -and ($Stop -or -not $FixOfflineTutorial)) {
 }
 if ($OfflineFreeShotCamera -and ($Stop -or $NoLaunch -or -not $Offline -or -not $FixOfflineTutorial)) {
     throw 'OfflineFreeShotCamera requires a managed Offline launch.'
+}
+if ($OfflinePanShotCamera -and ($Stop -or $NoLaunch -or -not $Offline -or -not $FixOfflineTutorial)) {
+    throw 'OfflinePanShotCamera requires a managed Offline launch.'
 }
 if ($Offline) {
     if (-not $PSBoundParameters.ContainsKey('StateRoot') -or -not $StateRoot -or
@@ -1111,14 +1115,14 @@ function Set-PauseTextLanguage {
         'a3fc5c717b58a1a658925643073dcb94e1a6c7cdf3e81406780a1df734b23358'
     )
     $shopEntryHashes = @{
-        'a066ca8138083d3cbf5f049e93f881d59591247a9fd82750ef536f768a0fc025' = '11e4024c5d60ce4e6d505c98d077c335b601fca419e96d4dccae365c59f7ef6c'
-        'bc05dbe1437abe5b53b7fb543842854ae41e3c07dde21258d74ad8ff28eeadaf' = 'b1a876091663dfa5d50c2968444517ed7c61db2e776279e8c63105abc43b07e2'
-        '9e853178d976c688312571e31d196dd2794823054203e9dfcab56aa218b44a84' = 'b4d0c9476806a2d2ee6bdb9d221c70215e50b9251142c297b5b70af4910e1987'
-        'c105019d00f4e836cafc40b231856b0ddc7aee51b286db0740bf22f2e78da035' = 'a8ae38c6826349c097239f137a3fc1fe439bc5adbd9c6ee0ba000a11614aca4c'
-        '9b24d28db1f2ea7072ad5e40fe115d22865f97ad0c57cc8b9409b24e166013a6' = '084e8562ddb21508ef57e739eee945d8a44a04bf320fbecf713dec8c42a7ddf3'
-        'fc06cfbbba76e42a288f3cdae1fdc6042b3ac66bcb4abe207f12a2944c9a0d71' = 'd0df1619a5c409b65d18c168664c288325ca16b90b9c2ccb95383a5324b8371f'
-        '2d236d988c9db5af48e58914cdd6bb98a0c5c28712cbdfe6ddc646e5ff8ddc3c' = 'bd01aae1ca51efc9368a09cb660f1358d1805be7928351c8503aefeddd183e16'
-        'd494b38c2ceeb668e75a0892f5760b6d503a71f5ed811875fddb4d7f451f6d16' = '3b6f386fb34d14e93f38cefca2a2b2248e7389a2fb57f356cb6f159c503925cf'
+        'a066ca8138083d3cbf5f049e93f881d59591247a9fd82750ef536f768a0fc025' = 'bd5eb383747a7e16459eb3f77a6a4ecad4f7a7e6877aeba7666e4f8a3c86b373'
+        'bc05dbe1437abe5b53b7fb543842854ae41e3c07dde21258d74ad8ff28eeadaf' = 'c1e43c2a0f52f94decdfcac4af55d833d78b89ebe537987d95d9cfd317dd4e8d'
+        '9e853178d976c688312571e31d196dd2794823054203e9dfcab56aa218b44a84' = 'f650726773d319b2845708e8505a8c84a086a6c762db0a33ec7cf9118735a9f9'
+        'c105019d00f4e836cafc40b231856b0ddc7aee51b286db0740bf22f2e78da035' = '94047d58e428e696eaaa5c3eca5bf349fef7efb87d40665c027d40c04ef537f6'
+        '9b24d28db1f2ea7072ad5e40fe115d22865f97ad0c57cc8b9409b24e166013a6' = 'fa62d5c33b1dea88cc75781f7bf1ae66f4be5634369f186e66cdcbe50609eac3'
+        'fc06cfbbba76e42a288f3cdae1fdc6042b3ac66bcb4abe207f12a2944c9a0d71' = 'c8a7d5e4781edffb5b49dd1b5c542f5ff07167c5f2f56d850d13214e9816bdab'
+        '2d236d988c9db5af48e58914cdd6bb98a0c5c28712cbdfe6ddc646e5ff8ddc3c' = 'f0c336d4a1b1461113e5f5c93279df7a3a31f510b4a41c617624f4b66cb2cb5f'
+        'd494b38c2ceeb668e75a0892f5760b6d503a71f5ed811875fddb4d7f451f6d16' = '80ac482f0ad6dd1a2b32eada00fb402e4b7d897feea225480a880619146914a4'
         'f0041d3bc9ae6ac3c6f552cfea81f7195486327ac74b013c138d2fc2fa9e3981' = '74b4571953957e4f10a08b3201b0c943b881217d96f7d3d6893972a142f7bf7f'
         '78da43d7ee45d6584ffa4061569cec2e36ca514597db1b900b9da9d1046c2d99' = '0e42a29475e631e38751af5c6a6c8a42f7ace7c368c65dcfcd744f9f0038c991'
         '9d72a653ffcf067609f1740bc9f60a0c74509410fb95a7a2929bf0c254681750' = 'f427d86b1a3ff02ac13cb29cb03d7f69134470fa0061eadada2151bd7886cf9e'
@@ -1126,7 +1130,7 @@ function Set-PauseTextLanguage {
     }
     $known += @($shopEntryHashes.Values)
     if ($FixOfflineTutorial -or $FixConnectedResults) {
-        $shopRelease = if ($FixConnectedResults) { 'shop-entry-v8' } else { 'shop-entry-v7' }
+        $shopRelease = 'shop-entry-v8'
         $libraryRoot = Join-Path (Split-Path -Parent $libraryRoot) "$shopRelease\$edition"
         $targetHash = $shopEntryHashes[$targetHash]
         if (-not $targetHash) { throw 'The in-game shop has no verified digest.' }
@@ -1134,18 +1138,60 @@ function Set-PauseTextLanguage {
     if ($Offline) {
         # Also recognize these variants with the option off, so the very next
         # Offline launch can restore the standard sensitivity and drag limit.
+        # v7 standard, 360 and pan releases may still be installed at upgrade.
+        $known += @(
+            'a8ae38c6826349c097239f137a3fc1fe439bc5adbd9c6ee0ba000a11614aca4c',
+            'e8d8383d8714a57997e288f215b1e51077cc466dd55e4802bbb55e3a2fe36e3f',
+            '98dbe23a53c43d0382d6f5f4b2d6c9b584c0fd6633ddda4bd951543c0275f315',
+            'b4d0c9476806a2d2ee6bdb9d221c70215e50b9251142c297b5b70af4910e1987',
+            '5a757e1512c5de7e9b6696c83720b83521ec1d025f75ed72da4b460c0c0d6b3a',
+            'fa361f63efd96e42bde6d86e109d5f4663f6465af72849d482546a21d0bddb82',
+            '3b6f386fb34d14e93f38cefca2a2b2248e7389a2fb57f356cb6f159c503925cf',
+            '1e1ff25274ce0ea9817b1ee221ee0d3d0098f73fa9ecbfa2566600a5adeaf3c5',
+            '47700709358d657167ef5b7af66529356f073954fe7107f55e1bb63a40b08e2f',
+            'bd01aae1ca51efc9368a09cb660f1358d1805be7928351c8503aefeddd183e16',
+            '256f433c5a1b127f1428ad5b21f9794caa7dc12a605a1e9feb194da58e41427d',
+            '32aa51eb4ebe8eb699ec77353a5222d6000aa8a2350d04831c79c4ecdb7d6d2f',
+            'b1a876091663dfa5d50c2968444517ed7c61db2e776279e8c63105abc43b07e2',
+            'ea02f67311df80f2835d8b99d178f8a7d7a3db7b0a0965ea16cea2db45c75103',
+            '3bfec5b01908945827553a5c310ea98c82dd81985115b8290990f65303db950e',
+            '11e4024c5d60ce4e6d505c98d077c335b601fca419e96d4dccae365c59f7ef6c',
+            '187b359e8adc86a94fa23f45f6a15036f885486231a5be7d173bfbb3a3a2e070',
+            '3d4d4d77612a850f71e5599a24b8d1bac875124eafeb5e50c7b61beefd500f05',
+            'd0df1619a5c409b65d18c168664c288325ca16b90b9c2ccb95383a5324b8371f',
+            '9a523bec85b799709df25a89a6ce4df9201823be00dd1adcce89a3cbc1227b5e',
+            'a7520cbf106e9f493dd144ac827a1ee50083ae0435d8a51059103b2262e9eb26',
+            '084e8562ddb21508ef57e739eee945d8a44a04bf320fbecf713dec8c42a7ddf3',
+            '0056fbe1fb9bc7e624d4c06b1334a923644a91d40ef07f06ae27c8a078954ad7',
+            '68ffc7bfd4ae2e5f6f6a0e1ff8e7e329fb562ced17478125f1ed8c4161eac618'
+        )
         $shotRotationHashes = @{
-            'a8ae38c6826349c097239f137a3fc1fe439bc5adbd9c6ee0ba000a11614aca4c' = 'e8d8383d8714a57997e288f215b1e51077cc466dd55e4802bbb55e3a2fe36e3f'
-            'b4d0c9476806a2d2ee6bdb9d221c70215e50b9251142c297b5b70af4910e1987' = '5a757e1512c5de7e9b6696c83720b83521ec1d025f75ed72da4b460c0c0d6b3a'
-            'b1a876091663dfa5d50c2968444517ed7c61db2e776279e8c63105abc43b07e2' = 'ea02f67311df80f2835d8b99d178f8a7d7a3db7b0a0965ea16cea2db45c75103'
-            '11e4024c5d60ce4e6d505c98d077c335b601fca419e96d4dccae365c59f7ef6c' = '187b359e8adc86a94fa23f45f6a15036f885486231a5be7d173bfbb3a3a2e070'
-            '3b6f386fb34d14e93f38cefca2a2b2248e7389a2fb57f356cb6f159c503925cf' = '1e1ff25274ce0ea9817b1ee221ee0d3d0098f73fa9ecbfa2566600a5adeaf3c5'
-            'bd01aae1ca51efc9368a09cb660f1358d1805be7928351c8503aefeddd183e16' = '256f433c5a1b127f1428ad5b21f9794caa7dc12a605a1e9feb194da58e41427d'
-            'd0df1619a5c409b65d18c168664c288325ca16b90b9c2ccb95383a5324b8371f' = '9a523bec85b799709df25a89a6ce4df9201823be00dd1adcce89a3cbc1227b5e'
-            '084e8562ddb21508ef57e739eee945d8a44a04bf320fbecf713dec8c42a7ddf3' = '0056fbe1fb9bc7e624d4c06b1334a923644a91d40ef07f06ae27c8a078954ad7'
+            '94047d58e428e696eaaa5c3eca5bf349fef7efb87d40665c027d40c04ef537f6' = 'a1ad30c84ad4543c433fe5d48298e771ba61a76c9419d78df186e0d1f629bd9e'
+            'f650726773d319b2845708e8505a8c84a086a6c762db0a33ec7cf9118735a9f9' = '52e3867fa4168f60a5826c11b3f0fb680354f9d68f78611520ea7e082b0d9931'
+            'c1e43c2a0f52f94decdfcac4af55d833d78b89ebe537987d95d9cfd317dd4e8d' = '089a6b40df0b67406ef701d4712c778de2a197f460b3870d78bbef637b86b35f'
+            'bd5eb383747a7e16459eb3f77a6a4ecad4f7a7e6877aeba7666e4f8a3c86b373' = 'a83a227fb50d746296bbfcfc21125d2c37abb6ddac1b554e85340057aec806a6'
+            '80ac482f0ad6dd1a2b32eada00fb402e4b7d897feea225480a880619146914a4' = '0ecddc9f24a9a05c3e13e0992550dd61b86d11a8c70e64d7faa8a08aad6a4644'
+            'f0c336d4a1b1461113e5f5c93279df7a3a31f510b4a41c617624f4b66cb2cb5f' = 'fa69a4fb62dae7e4ee379abece292a0d6c3f44df5148090b0d7d20ee795d373f'
+            'c8a7d5e4781edffb5b49dd1b5c542f5ff07167c5f2f56d850d13214e9816bdab' = '6c85fda64d9b19dbba0e388b6473f24eff960781445c1c91767c669a5472dd4b'
+            'fa62d5c33b1dea88cc75781f7bf1ae66f4be5634369f186e66cdcbe50609eac3' = 'ac6e89e799bbe8dc838dea4dbf0bda3ff1878d4cf088f8b21e6ec957b1da7ee0'
         }
-        $known += @($shotRotationHashes.Values)
-        if ($OfflineFreeShotCamera) {
+        $shotPanHashes = @{
+            '94047d58e428e696eaaa5c3eca5bf349fef7efb87d40665c027d40c04ef537f6' = '92db3e33e9a8a516e81b36ec8869c0c124a44249a7abf3b320af3530e9cb1fec'
+            'f650726773d319b2845708e8505a8c84a086a6c762db0a33ec7cf9118735a9f9' = '590a51f49f0922cd5953d0e3c61808e92a8f81fe18e979fa958ab56279069317'
+            'c1e43c2a0f52f94decdfcac4af55d833d78b89ebe537987d95d9cfd317dd4e8d' = 'b2e1a563970e55b9f17ea062923a4dab47a3f61bd82ab29829ab9126d3999aa7'
+            'bd5eb383747a7e16459eb3f77a6a4ecad4f7a7e6877aeba7666e4f8a3c86b373' = '05ce4bffa069e90d51a48cd9830b202cfce66be0393f86abbd25da104feec6c5'
+            '80ac482f0ad6dd1a2b32eada00fb402e4b7d897feea225480a880619146914a4' = '140481adc209e3a9b37bd406ca3dbb8ed04b13ca00a6081972d94d26a00224f3'
+            'f0c336d4a1b1461113e5f5c93279df7a3a31f510b4a41c617624f4b66cb2cb5f' = '353547e877252224999c2af7c59023b4c20cf509b4e7274a79f3bc956f14c489'
+            'c8a7d5e4781edffb5b49dd1b5c542f5ff07167c5f2f56d850d13214e9816bdab' = 'cbf9e6daa4e4b7a976285705b6cf7e706861c8b3653902ea3b00fb2a8e0125c8'
+            'fa62d5c33b1dea88cc75781f7bf1ae66f4be5634369f186e66cdcbe50609eac3' = '4d4abec2b87c98401ca11573e36b1051d3eab28217e76772de6388b61a33f359'
+        }
+        $known += @($shotRotationHashes.Values) + @($shotPanHashes.Values)
+        if ($OfflinePanShotCamera) {
+            $targetHash = $shotPanHashes[$targetHash]
+            if (-not $targetHash) { throw 'The free Offline camera has no verified digest.' }
+            $libraryRoot = Join-Path (Split-Path -Parent $libraryRoot) "shot-pan-v1\$edition"
+        }
+        elseif ($OfflineFreeShotCamera) {
             $targetHash = $shotRotationHashes[$targetHash]
             if (-not $targetHash) { throw 'The Offline Shot camera has no verified digest.' }
             $libraryRoot = Join-Path (Split-Path -Parent $libraryRoot) "shot-rotation-v1\$edition"
@@ -1159,8 +1205,8 @@ function Set-OfflineCatalogLanguage {
     $englishHash = 'e367c1dfbb2021dc599c9e730b8a9d8ac2aaf86003af0f5787d0d85d323a0329'
     $stockCacheHash = 'a08771fd33e05691d68ad5a2f3c49734b65a7b045d06010685a14ce31f87811d'
     $englishCacheHash = 'fe8f63cf87de34590cf75b59e911faffaa735b70e67b55e5797491c4b85fb6b7'
-    $stockItemsHash = '85060f2d95fbcead5fdd3ee4476949c6cc8c7ee51656455169001ac4ac337768'
-    $englishItemsHash = 'd9d2f53fd0e5bc41f7d6bb07e52aa3fe0e00509fe8c2cc74ae75d1a1d748326d'
+    $stockItemsHash = '2fa671653568901c65105edd3b7049adace8212c907f5fb296ffd36acc6849c8'
+    $englishItemsHash = '053a6d39ac60c9563dbdfed9a1190b0a58653fbab4adaf59c930cf357a071fe4'
     $previousEnglishHashes = @(
         '2b7967b2ca85fe81af895f605d557583ef2ac9c7c0973ac588848c6e94f119e9',
         '116e2019ac5196784b5da78f3b6ec5a645d105487b2d08902e64c1bcc7f06453',
@@ -1193,18 +1239,20 @@ function Set-OfflineCatalogLanguage {
     $edition = if ($English) { 'english' } else { 'stock' }
     $known = @(
         $stockHash, $englishHash, $stockCacheHash, $englishCacheHash, $stockItemsHash, $englishItemsHash,
+        '85060f2d95fbcead5fdd3ee4476949c6cc8c7ee51656455169001ac4ac337768', # Stock inventory v1
+        'd9d2f53fd0e5bc41f7d6bb07e52aa3fe0e00509fe8c2cc74ae75d1a1d748326d', # English inventory v1
         '3c9fa10a7321631374c29fd73b06a0071b952730cb5d80767748be62ece6b93e', # Stock cache v1
         '49d916aecd9dd477b00df949759e7af25fe7ee2f71110697b51bf7bbeb318f7f' # English cache v1
     ) + $previousEnglishHashes
     if ($ReuseOfflineCatalog) {
         if ($ProgressPython) {
             $targetHash = if ($English) { $englishItemsHash } else { $stockItemsHash }
-            $catalogLibraryRoot = Join-Path $offlineCatalogRoot "inventory-v1\$edition"
+            $catalogLibraryRoot = Join-Path $offlineCatalogRoot "inventory-v2\$edition"
             if (-not (Test-Path -LiteralPath (Join-Path $catalogLibraryRoot 'libktsys.so') -PathType Leaf)) {
                 & $ProgressPython -B (Join-Path $PSScriptRoot 'offline_inventory.py') $offlineCatalogRoot $edition
                 if ($LASTEXITCODE -ne 0) { throw 'Could not prepare Offline inventory support.' }
             }
-            Set-ManagedLanguageLibrary 'libktsys.so' $catalogLibraryRoot $targetHash $known $offlineCatalogMarker 'v24-inventory-v1'
+            Set-ManagedLanguageLibrary 'libktsys.so' $catalogLibraryRoot $targetHash $known $offlineCatalogMarker 'v24-inventory-v2'
             return
         }
         $targetHash = if ($English) { $englishCacheHash } else { $stockCacheHash }
@@ -1719,6 +1767,13 @@ if (-not $running) {
     if (-not $hasAvdConfig) {
         $avdDisplayName = if ($Offline) { 'Gravure Revival Offline' } elseif ($LocalPlayerTwo) { 'Gravure Player 2' } else { 'Gravure Local' }
         $dataPartitionSize = if ($Offline) { 4GB } else { 1GB }
+        # A portable offline save carries the disk, never another PC's AVD config.
+        if ($Offline) {
+            $restoredDisk = [IO.FileInfo]::new((Join-Path $avdData 'userdata-qemu.img'))
+            if ($restoredDisk.Exists -and $restoredDisk.Length -in @(4GB, 6GB, 8GB)) {
+                $dataPartitionSize = $restoredDisk.Length
+            }
+        }
         [IO.File]::WriteAllLines($avdConfig, @(
             "AvdId=$avdName", "avd.ini.displayname=$avdDisplayName", 'avd.ini.encoding=UTF-8', 'abi.type=x86',
             "disk.dataPartition.size=$dataPartitionSize", 'hw.cpu.arch=x86', 'hw.cpu.ncore=2', 'hw.ramSize=1536',
@@ -1921,12 +1976,24 @@ try {
     }
     if ($setPauseLanguage) { Set-PauseTextLanguage }
     if ($setCatalogLanguage) { Set-OfflineCatalogLanguage }
-    $hasOfflineProfile = $Offline -and $ProgressPython -and $FixOfflineTutorial -and -not $NoLaunch -and
-        (Test-Path -LiteralPath (Join-Path $state 'profile-settings.json') -PathType Leaf)
-    if ($SkipTutorial -or $SkipGameplay -or $UnlockQuests -or $hasOfflineProfile) {
+    $applyOfflineSave = $Offline -and $ProgressPython -and $FixOfflineTutorial -and -not $NoLaunch
+    # Deliver configured gifts before the normal progress import. The ledger
+    # lives in the same profile as the balances, so reopening Club cannot double it.
+    if ($applyOfflineSave -and (Test-Path -LiteralPath (Join-Path $state 'club-activities.json') -PathType Leaf)) {
+        $login = & $ProgressPython -B (Join-Path $PSScriptRoot 'offline_profile.py') login --directory $state --revival-apk $ApkPath
+        if ($LASTEXITCODE -eq 0 -and $login) {
+            $delivery = $login | ConvertFrom-Json
+            if ($delivery.PSObject.Properties['error']) { Write-Warning "Offline gifts pending. Check Player Club." }
+        }
+    }
+    $hasOfflineProfile = $applyOfflineSave -and (Test-Path -LiteralPath (Join-Path $state 'profile-settings.json') -PathType Leaf)
+    $offlineClubProfile = Join-Path $localState 'controller\offline-club.json'
+    $hasOfflineName = $applyOfflineSave -and (Test-Path -LiteralPath $offlineClubProfile -PathType Leaf)
+    if ($SkipTutorial -or $SkipGameplay -or $UnlockQuests -or $hasOfflineProfile -or $hasOfflineName) {
         $progressArgs = @('-B', (Join-Path $PSScriptRoot 'offline_progress.py'),
             '--adb', $adb, '--serial', $serial, '--revival-apk', $ApkPath)
         if ($hasOfflineProfile) { $progressArgs += @('--profile-dir', $state) }
+        if ($hasOfflineName) { $progressArgs += @('--club-profile', $offlineClubProfile) }
         if ($SkipTutorial) { $progressArgs += '--skip-tutorial' }
         if ($SkipGameplay) { $progressArgs += '--skip-gameplay' }
         if ($UnlockQuests) { $progressArgs += '--unlock-quests' }

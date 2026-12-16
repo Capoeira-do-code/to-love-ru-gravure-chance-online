@@ -23,22 +23,10 @@ internal sealed class CardShareWindow
     private readonly Button save;
     private ShareSheet sheet;
 
-    internal static void Show(Window owner, byte[] imageBytes, Func<byte[], Task> saveToGallery)
+    internal static Window Create(Window owner, byte[] imageBytes, Func<byte[], Task> saveToGallery)
     {
         owner.Dispatcher.VerifyAccess();
-        try
-        {
-            var popup = new CardShareWindow(owner, imageBytes, saveToGallery);
-            try { popup.dialog.ShowDialog(); }
-            finally { if (popup.sheet != null) popup.sheet.Dispose(); }
-        }
-        catch (Exception error)
-        {
-            Trace.WriteLine(error);
-            if (owner.IsVisible)
-                MessageBox.Show(owner, "Could not open this photo card. Try capturing it again.",
-                    "Photo card", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+        return new CardShareWindow(owner, imageBytes, saveToGallery).dialog;
     }
 
     private CardShareWindow(Window owner, byte[] imageBytes, Func<byte[], Task> saveToGallery)
@@ -57,6 +45,8 @@ internal sealed class CardShareWindow
         dialog.Owner = owner;
         dialog.Icon = owner.Icon;
         Display.Fit(dialog);
+        dialog.Closed += delegate { if (sheet != null) sheet.Dispose(); };
+        ((Button)dialog.FindName("Close")).Click += delegate { dialog.Close(); };
         ((Image)dialog.FindName("Preview")).Source = image;
         ((TextBlock)dialog.FindName("Dimensions")).Text = image.PixelWidth + " × " + image.PixelHeight + " px";
         status = (TextBlock)dialog.FindName("Status");

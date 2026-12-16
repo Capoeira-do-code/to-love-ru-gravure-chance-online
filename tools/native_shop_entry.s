@@ -149,8 +149,8 @@ call 0x9fb80
 done:
 leave
 ret
-# Section: connected 0x449400
-# A purchase made in Player Club does not require opening the native shop.
+# Section: common 0x449400
+# A Player Club refresh does not require opening the native shop.
 # On a normal menu check the local command file once every 16 header ticks.
 # There is no network traffic without a pending command. Quests have no HUD,
 # so an order made mid-battle waits for the next menu automatically.
@@ -184,10 +184,29 @@ jmp 0x1b1d08
 # Section: connected 0x449500
 ret
 # Section: offline 0x449300
+# UINT_MAX,0,0 is the offline read-only request. The complete snapshot is
+# written before the HUD consumes the signal, even before a first purchase.
+cmp eax,-1
+jne change
+or ecx,edx
+jz 0x449500
+ret
+change:
 # Absolute counts make retry idempotent. Item 5 is total Gems and 4 is free.
-# Never change item 3 (paid Gems).
+# Never change item 3 (paid Gems), nor treat a connected command (1/2,0,0)
+# as an offline request to zero coins or friend points.
 test eax,eax
 jz done
+cmp eax,2
+ja item
+test ecx,ecx
+jnz item
+# The Club may spend the exact last coin or FP. A reserved marker in the
+# unused free-Gems field distinguishes this from the two connected commands.
+cmp edx,-1
+jne done
+xor edx,edx
+item:
 cmp eax,3
 je done
 cmp eax,4
@@ -234,7 +253,7 @@ popad
 done:
 ret
 # Section: offline 0x449500
-# Snapshot all 143 rows on opening the shop and after applying a command.
+# Snapshot all 143 rows when requested, on shop open and after a purchase.
 pushad
 sub esp,0x49c
 call 0x994c0

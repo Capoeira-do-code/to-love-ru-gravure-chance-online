@@ -20,8 +20,10 @@ internal sealed class LauncherSettings
     public bool ControlsPinned { get; set; }
     public int GameVolume { get; set; }
     public bool BaseSuit { get; set; }
+    public bool PreferOfflineClub { get; set; }
     public bool SkipTutorial { get; set; }
     public bool OfflineFreeShotCamera { get; set; }
+    public bool OfflinePanShotCamera { get; set; }
     public bool SkipGameplay { get; set; }
     public bool UnlockQuests { get; set; }
     public bool Notifications { get; set; }
@@ -196,9 +198,26 @@ internal sealed class LauncherSettings
         }
     }
 
+    internal static string LauncherUpdateMessage(string detail)
+    {
+        // Only a canonical version crosses this boundary. Do not display
+        // arbitrary text returned by a remote endpoint as an update prompt.
+        if (string.IsNullOrEmpty(detail)) return null;
+        var match = System.Text.RegularExpressions.Regex.Match(detail,
+            @"(?:^|\s)GRAVURE_LAUNCHER_UPDATE=([0-9]{1,10}\.[0-9]{1,10}\.[0-9]{1,10})(?=\s|$)");
+        Version minimum;
+        if (!match.Success || !Version.TryParse(match.Groups[1].Value, out minimum) ||
+            minimum.ToString() != match.Groups[1].Value || minimum <= new Version(ClientUpdates.CurrentVersion))
+            return null;
+        return "Online play requires launcher v" + minimum + " or later. You have v" +
+            ClientUpdates.CurrentVersion + ". Update the launcher and try again.";
+    }
+
     private static string RemoteFailureMessage(Exception failure, bool pinnedCa)
     {
         var detail = failure.Message;
+        var update = LauncherUpdateMessage(detail);
+        if (update != null) return update;
         if (detail.StartsWith("[gravure:public-connection]", StringComparison.Ordinal))
             return "Could not reach the HTTPS address. Check the hostname, port and certificate.";
         if (detail.StartsWith("[gravure:discovery]", StringComparison.Ordinal))
@@ -222,51 +241,103 @@ internal sealed class LauncherSettings
 
     internal static void ShowReleaseNotes(Window owner)
     {
+        foreach (Window open in owner.OwnedWindows)
+        {
+            if (open.FindName("CloseNotes") == null) continue;
+            if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
+            open.Activate();
+            return;
+        }
         Window dialog;
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("ClientInfo.xaml"))
             dialog = (Window)XamlReader.Load(stream);
         Display.Fit(dialog);
         dialog.Owner = owner;
         ConfigureReleaseNotes(dialog);
-        dialog.ShowDialog();
+        dialog.Show();
     }
 
     internal static void ConfigureReleaseNotes(Window dialog)
     {
+        ((Button)dialog.FindName("CloseNotes")).Click += delegate { dialog.Close(); };
         ((TextBlock)dialog.FindName("InstalledVersion")).Text = "Installed  v" + ClientUpdates.CurrentVersion;
         var older = (Button)dialog.FindName("OlderNotes");
         var credits = (Button)dialog.FindName("Credits");
         var back = (Button)dialog.FindName("BackToLatest");
-        var latest = (FrameworkElement)dialog.FindName("LatestRelease");
-        var archive = (FrameworkElement)dialog.FindName("OlderReleases");
-        var contributors = (FrameworkElement)dialog.FindName("CreditsSection");
-        var returnFocus = older;
-        Action<FrameworkElement, string> showPage = (page, heading) =>
+        var history = (Button)dialog.FindName("BackToArchive");
+        var latest = (StackPanel)dialog.FindName("LatestRelease");
+        var details = (StackPanel)dialog.FindName("ReleaseDetails");
+        var current = (StackPanel)dialog.FindName("CurrentChanges");
+        var archive = (StackPanel)dialog.FindName("OlderReleases");
+        var contributors = (StackPanel)dialog.FindName("CreditsSection");
+        var scroll = (ScrollViewer)dialog.FindName("NotesScroll");
+        double latestOffset = 0, archiveOffset = 0;
+        Button latestFocus = older, archiveFocus = null;
+
+        Action<StackPanel, string, Button, double> showPage = (page, heading, focus, offset) =>
         {
             dialog.Title = "To Love Ru · " + heading;
             ((TextBlock)dialog.FindName("NotesTitle")).Text = heading;
-            foreach (var section in new[] { latest, archive, contributors })
+            foreach (var section in new[] { latest, details, archive, contributors })
                 section.Visibility = section == page ? Visibility.Visible : Visibility.Collapsed;
             older.Visibility = credits.Visibility = latest.Visibility;
-            back.Visibility = page == latest ? Visibility.Collapsed : Visibility.Visible;
-            ((ScrollViewer)dialog.FindName("NotesScroll")).ScrollToTop();
-            (page == latest ? returnFocus : back).Focus();
+            history.Visibility = focus == history ? Visibility.Visible : Visibility.Collapsed;
+            back.Visibility = page == latest || focus == history ? Visibility.Collapsed : Visibility.Visible;
+            focus.Focus();
+            scroll.ScrollToVerticalOffset(offset);
         };
-        older.Click += delegate { returnFocus = older; showPage(archive, "Older release notes"); };
-        credits.Click += delegate { returnFocus = credits; showPage(contributors, "Credits"); };
-        back.Click += delegate { showPage(latest, "Release notes"); };
+        // Topic links and the full release share one copy of each section.
+        RoutedEventHandler open = (sender, args) =>
+        {
+            var button = (Button)sender;
+            var target = (StackPanel)dialog.FindName((string)button.Tag);
+            bool previous = button.Parent == archive;
+            if (previous)
+            {
+                archiveFocus = button;
+                archiveOffset = scroll.VerticalOffset;
+            }
+            else
+            {
+                latestFocus = button;
+                latestOffset = scroll.VerticalOffset;
+            }
+            foreach (StackPanel section in details.Children)
+                section.Visibility = section == (previous ? target : current) ? Visibility.Visible : Visibility.Collapsed;
+            foreach (StackPanel topic in current.Children)
+                topic.Visibility = target == current || target == topic ? Visibility.Visible : Visibility.Collapsed;
+            var version = previous ? (string)button.CommandParameter : "v" + ClientUpdates.CurrentVersion;
+            showPage(details, "Release notes · " + version, previous ? history : back, 0);
+        };
+        foreach (Button button in latest.Children) button.Click += open;
+        foreach (Button button in archive.Children) button.Click += open;
+        older.Click += delegate {
+            latestFocus = older;
+            latestOffset = scroll.VerticalOffset;
+            showPage(archive, "Older release notes", back, 0);
+        };
+        credits.Click += delegate {
+            latestFocus = credits;
+            latestOffset = scroll.VerticalOffset;
+            showPage(contributors, "Credits", back, 0);
+        };
+        history.Click += delegate { showPage(archive, "Older release notes", archiveFocus, archiveOffset); };
+        back.Click += delegate { showPage(latest, "Release notes", latestFocus, latestOffset); };
     }
 
-    public static LauncherSettings Edit(Window owner, LauncherSettings current, Action<LauncherSettings> save,
+    public static Window CreateEditor(Window owner, LauncherSettings current, Action<LauncherSettings, bool> save,
         Func<LauncherSettings, Task<string>> checkRemote, Func<Task<ClientUpdates.CheckResult>> checkUpdates,
         Func<string, string, Action<ResourceTransfer>, Task<string>> resourcesAction,
-        Action cancelDownload, Action openData, int tab, string resourceMessage, bool canRetryLaunch, out bool retryLaunch)
+        Action cancelDownload, Action openData, int tab, string resourceMessage, bool canRetryLaunch)
     {
         Window dialog;
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("LauncherSettings.xaml"))
             dialog = (Window)XamlReader.Load(stream);
         Display.Fit(dialog);
-        dialog.Owner = owner;
+        // Independent z-order lets the user bring Home or Player Club forward.
+        // The launcher closes this editor when it exits.
+        dialog.Icon = owner.Icon;
+        ((Button)dialog.FindName("CancelSettings")).Click += delegate { dialog.Close(); };
 
         var version = (Button)dialog.FindName("SettingsVersion");
         version.Content = "v" + ClientUpdates.CurrentVersion;
@@ -314,25 +385,29 @@ internal sealed class LauncherSettings
         resources.Text = current.ResourceBaseUrl ?? "";
         artwork.Text = current.ArtworkPath ?? "";
         resourceStatus.Text = resourceMessage;
-        ((TabControl)dialog.FindName("SettingsTabs")).SelectedIndex = tab;
+        var tabs = (TabControl)dialog.FindName("SettingsTabs");
+        tabs.SelectedIndex = tab;
         ((Button)dialog.FindName("ResetResourceUrl")).Click += (sender, args) => resources.Clear();
         clearCa.IsEnabled = caPath.Text.Length != 0;
         clearCa.Click += (sender, args) => caPath.Text = "";
         english.IsChecked = current.EnglishMode;
         var theme = (ComboBox)dialog.FindName("DesktopTheme");
-        theme.SelectedIndex = DesktopTheme.IsStudio ? 1 : 0;
+        bool initialStudio = DesktopTheme.IsStudio;
+        theme.SelectedIndex = initialStudio ? 1 : 0;
         var graphics = (ComboBox)dialog.FindName("GraphicsMode");
         graphics.SelectedIndex = current.GraphicsMode >= 1 && current.GraphicsMode <= 3 ? current.GraphicsMode : 0;
         var animateHome = (CheckBox)dialog.FindName("AnimateHomeCharacter");
         animateHome.IsChecked = current.AnimateHomeCharacter;
         ((CheckBox)dialog.FindName("IncludeTrainingEvents")).IsChecked = current.IncludeTrainingEvents;
         var skipTutorial = (CheckBox)dialog.FindName("SkipTutorial");
-        var shotCamera = (CheckBox)dialog.FindName("OfflineFreeShotCamera");
+        var shotCamera = (RadioButton)dialog.FindName("OfflineFreeShotCamera");
+        var panCamera = (RadioButton)dialog.FindName("OfflinePanShotCamera");
         var skipGameplay = (CheckBox)dialog.FindName("SkipGameplay");
         var unlock = (CheckBox)dialog.FindName("UnlockQuests");
         var notifications = (CheckBox)dialog.FindName("Notifications");
         skipTutorial.IsChecked = current.SkipTutorial;
-        shotCamera.IsChecked = current.OfflineFreeShotCamera;
+        if (current.OfflinePanShotCamera) panCamera.IsChecked = true;
+        else if (current.OfflineFreeShotCamera) shotCamera.IsChecked = true;
         skipGameplay.IsChecked = current.SkipGameplay;
         unlock.IsChecked = current.UnlockQuests;
         notifications.IsChecked = current.Notifications;
@@ -392,8 +467,10 @@ internal sealed class LauncherSettings
             ControlsPinned = current.ControlsPinned,
             GameVolume = current.GameVolume,
             BaseSuit = current.BaseSuit,
+            PreferOfflineClub = current.PreferOfflineClub,
             SkipTutorial = skipTutorial.IsChecked == true,
             OfflineFreeShotCamera = shotCamera.IsChecked == true,
+            OfflinePanShotCamera = panCamera.IsChecked == true,
             SkipGameplay = skipGameplay.IsChecked == true,
             UnlockQuests = unlock.IsChecked == true,
             Notifications = notifications.IsChecked == true,
@@ -413,6 +490,12 @@ internal sealed class LauncherSettings
         var retry = (Button)dialog.FindName("RetryLaunch");
         var saveSettings = (Button)dialog.FindName("SaveSettings");
         retry.Visibility = canRetryLaunch ? Visibility.Visible : Visibility.Collapsed;
+        tabs.SelectionChanged += (sender, args) =>
+        {
+            if (args.Source != tabs) return;
+            retry.IsDefault = tabs.SelectedIndex == 1 && retry.Visibility == Visibility.Visible;
+            saveSettings.IsDefault = !retry.IsDefault;
+        };
         Action<string> announceResource = message =>
         {
             resourceStatus.Text = message;
@@ -599,8 +682,6 @@ internal sealed class LauncherSettings
             }
         };
 
-        LauncherSettings result = null;
-        bool retryRequested = false;
         Action<bool> saveDraft = resume =>
         {
             var draft = readDraft();
@@ -609,11 +690,10 @@ internal sealed class LauncherSettings
                 if (draft.UseRemoteServer)
                     draft.ValidateRemote();
                 draft.ValidateResourceUrl();
-                save(draft);
-                DesktopTheme.SetStudio(theme.SelectedIndex == 1);
-                result = draft;
-                retryRequested = resume;
-                dialog.DialogResult = true;
+                save(draft, resume);
+                if (initialStudio != (theme.SelectedIndex == 1))
+                    DesktopTheme.SetStudio(theme.SelectedIndex == 1);
+                dialog.Close();
             }
             catch (Exception failure)
             {
@@ -625,16 +705,23 @@ internal sealed class LauncherSettings
 
         if (canRetryLaunch && tab == 1)
         {
-            dialog.Title = "Missing game files";
-            ((TextBlock)dialog.FindName("SettingsTitle")).Text = "Choose a download source";
-            theme.Visibility = Visibility.Collapsed;
-            retry.Content = "_Download and retry";
-            retry.IsDefault = true;
-            saveSettings.IsDefault = false;
+            ShowRecovery(dialog, resourceMessage);
             dialog.ContentRendered += delegate { resources.Focus(); resources.SelectAll(); };
         }
-        dialog.ShowDialog();
-        retryLaunch = retryRequested;
-        return result;
+        return dialog;
+    }
+
+    internal static void ShowRecovery(Window dialog, string message)
+    {
+        ((TabControl)dialog.FindName("SettingsTabs")).SelectedIndex = 1;
+        ((TextBlock)dialog.FindName("ResourceStatus")).Text = message;
+        var retry = (Button)dialog.FindName("RetryLaunch");
+        retry.Visibility = Visibility.Visible;
+        retry.Content = "_Download and retry";
+        retry.IsDefault = true;
+        ((Button)dialog.FindName("SaveSettings")).IsDefault = false;
+        var resources = (TextBox)dialog.FindName("ResourceBaseUrl");
+        resources.Focus();
+        resources.SelectAll();
     }
 }

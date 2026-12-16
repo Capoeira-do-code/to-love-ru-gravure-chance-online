@@ -8,12 +8,14 @@ No raw account, party save, player key or device identifier is returned.
 from collections import Counter
 from copy import deepcopy
 from functools import lru_cache
+import math
 import re
 from time import time
 
 import msgpack
 
 from local_activity import activity
+from local_card_creation import _SHOT_COORDINATES as PICTURE_COORDINATES
 from local_card_enhancement import owned_cards
 from local_costume_gacha import (
     COSTUME_GACHA_OFFER, PENDING_COSTUME_DRAW, buy_costume_draw, costume_gacha_offers,
@@ -39,6 +41,8 @@ OWNER_SECTIONS = frozenset(("wallet", "gifts", "missions", "teams", "history"))
 SECTIONS = OWNER_SECTIONS.union(("progress", "characters", "cards", "inventory", "equipment", "gallery"))
 _STATES = frozenset(("active", "cleared", "failed", "aborted"))
 _TABLES = {-1: 2, 0: 18, 1: 1, 3: 4, 5: 6, 6: 7}
+_SCENE_ITEMS = (("outfit", "costume_id", 1), ("pose", "pose_id", 3),
+                ("background", "background_id", 5), ("accessory", "accessory_id", 6))
 _LABELS = {-1: "Character", 0: "Item", 1: "Outfit", 3: "Pose", 5: "Background", 6: "Accessory"}
 _CURRENCIES = {1: "Coins", 2: "Friend Points", 5: "Gems", 7001: "Tickets", 7002: "SSR Tickets"}
 _GROUPS = {"shop_group_id0": 1, "shop_group_id1": 2}
@@ -53,6 +57,9 @@ def configure_collection(profiles, catalog, apk):
     profiles.collection_tables = {
         kind: {int(row["id"]): row for row in rows(table)} for kind, table in _TABLES.items()
     }
+    # Native expressions reference master table 5. They are scene metadata,
+    # outside the public icon and inventory kinds in _TABLES.
+    profiles.collection_tables[4] = {int(row["id"]): row for row in rows(5)}
     areas = {r["area_id"]: r["area_name"] for r in rows(24)}
     profiles.collection_stages = {
         r["id"]: {"stage": r["id"], "name": r["stage_name"], "area": areas.get(r["area_id"], ""),
@@ -163,6 +170,20 @@ def _character(profiles, account, original):
     }
 
 
+def leader_icon(profiles, account):
+    """Same fallback portrait as the Club hero, independent of gallery visibility."""
+    leader = account.get("leader_card_id")
+    if leader:
+        for card in owned_cards(profiles.starter_cards, account):
+            if card["u_id"] == leader:
+                character = _meta(profiles, 1, card["costume_id"]).get("use_chara_id")
+                if character:
+                    return f"-1:{character}"
+                break
+    characters = profiles.starter_replies.get(CHARACTER_LIST, {}).get("data", {}).get("data", ())
+    return f"-1:{characters[0]['character_id']}" if characters else None
+
+
 def _scene(profiles, card):
     # A card stores a 3D scene, not a JPEG. Never send the raw record or use
     # a shared temporary Share image as another card's picture.
@@ -175,12 +196,52 @@ def _scene(profiles, card):
         "createdAt": int(card.get("picture_create_time", 0)), "hasPhoto": False,
         "expression": int(card.get("expression_id", 0)),
     }
-    for field, attr, kind in (("outfit", "costume_id", 1), ("pose", "pose_id", 3),
-                              ("background", "background_id", 5), ("accessory", "accessory_id", 6)):
+    for field, attr, kind in _SCENE_ITEMS:
         item = int(card.get(attr, 0))
         result[field] = item
         result[field + "Name"] = _name(profiles, kind, item) if item else ""
     return result
+
+
+def picture_coordinates(card):
+    """Keep only finite camera, look and pose values from a native card."""
+    return {k: card[k] for k in PICTURE_COORDINATES if type(card.get(k)) in (int, float)
+            and abs(card[k]) <= 1e8 and math.isfinite(card[k])}
+
+
+def scene_equipment(profiles, kind, item):
+    """Local renderer asset indices from the same masters as the saved card."""
+    meta = _meta(profiles, kind, item)
+    if kind == 1:
+        return {"model": meta.get("cos_type", 0), "color": meta.get("cos_color", 0)}
+    if kind == 3:
+        return {"motion": meta.get("motion", 0)}
+    if kind == 5:
+        return {"model": meta.get("model", 0)}
+    if kind == 6:
+        return {"model": meta.get("model", 0), "equipPoint": meta.get("equip_point", 0)}
+    return {}
+
+
+def picture_scene(profiles, card):
+    """Resolve saved template IDs and render assets without inventing legacy camera settings."""
+    ids = {k: int(card.get(k, 0)) for k in (
+        "costume_id", "pose_id", "background_id", "accessory_id", "expression_id",
+        "picture_create_time", "picture_update_time", "mepati_trig",
+    )}
+    costume = _meta(profiles, 1, ids["costume_id"])
+    accessory = _meta(profiles, 6, ids["accessory_id"])
+    return {
+        **ids, **picture_coordinates(card),
+        "character_id": costume.get("use_chara_id", 0),
+        "costume_model": costume.get("cos_type", 0),
+        "costume_color": costume.get("cos_color", 0),
+        "motion": _meta(profiles, 3, ids["pose_id"]).get("motion", 0),
+        "expression_motion": _meta(profiles, 4, ids["expression_id"]).get("motion", 1) - 1,
+        "background_model": _meta(profiles, 5, ids["background_id"]).get("model", 0),
+        "accessory_model": accessory.get("model", 0),
+        "equip_point": accessory.get("equip_point", 0),
+    }
 
 
 def _card(profiles, account, card, scene):
@@ -195,6 +256,25 @@ def _card(profiles, account, card, scene):
         "plusRecovery": card.get("plus_recovery", 0),
         "skillSlots": [card[f"ex_skill_{i:02}"] for i in range(10) if card.get(f"ex_skill_{i:02}")],
     }
+
+
+def card_scene(profiles, account, uid):
+    """Single current take for the authenticated launcher owner, independent of the gallery."""
+    saved = next((row for row in owned_cards(profiles.starter_cards, account) if row["u_id"] == uid), None)
+    if saved is None:
+        raise AccountError("This card is no longer in your collection.")
+    card = _card(profiles, account, saved, _scene(profiles, saved))
+    card["scene"] = picture_scene(profiles, saved)
+    if not card["characterId"] or not card["scene"]["costume_model"]:
+        raise AccountError("This card's outfit is unavailable.")
+    pieces = []
+    for field, _, kind in _SCENE_ITEMS:
+        item = card[field]
+        if item:
+            pieces.append({**_item(profiles, kind, item), **scene_equipment(profiles, kind, item),
+                           "characterId": _meta(profiles, kind, item).get("use_chara_id", 0), "count": 1})
+    return {"mine": True, "cards": [card], "equipment": pieces,
+            "characters": [{"id": card["characterId"], "name": card["character"]}]}
 
 
 def _reward(profiles, kind, item, quantity):
@@ -322,11 +402,18 @@ def shot_keys(profiles, account, ids):
             if c["u_id"] in ids}
 
 
-def photo(profiles, client, account, photo_id, db, *, thumbnail=False):
+def photo(profiles, client, account, photo_id, db, *, thumbnail=False, include_private=False):
     signature = shot_keys(profiles, account, {photo_id}).get(photo_id)
     if signature is None:
         return None
     field = "thumb" if thumbnail else "data"
+    if include_private:
+        private = db.execute(
+            f"SELECT {field} FROM card_album WHERE owner=? AND card=? AND scene=?",
+            (client, photo_id, signature)
+        ).fetchone()
+        if private:
+            return private[0], "image/jpeg"
     row = db.execute(
         f"SELECT p.{field} FROM card_captures c JOIN game_photos p ON p.id=c.photo AND p.owner=c.owner "
         "WHERE c.owner=? AND c.card=? AND c.scene=?", (client, photo_id, signature)

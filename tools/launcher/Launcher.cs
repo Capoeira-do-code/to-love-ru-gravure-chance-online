@@ -150,7 +150,7 @@ internal sealed class Launcher
     private int sessionLayout = -1;
     private string socialRuntime;
     private bool socialPublicReady;
-    private bool editSettingsOpen;
+    private Window settingsWindow;
     private bool offerResourceImport;
     private bool keepLauncherOpen;
     private bool quitAfterGameError;
@@ -163,6 +163,7 @@ internal sealed class Launcher
     private BitmapSource gameScene;
     private BitmapSource launcherArtwork;
     private bool customCover, localAccount;
+    private readonly MenuItem onlineProfileChoice, offlineProfileChoice;
 
     private enum ClientLaunchPhase
     {
@@ -220,6 +221,8 @@ internal sealed class Launcher
             }
             else if (line.StartsWith(ResourceRequired, StringComparison.Ordinal))
                 Volatile.Write(ref requiredPackage, line.Substring(ResourceRequired.Length));
+            else if (line.Contains("GRAVURE_LAUNCHER_UPDATE="))
+                Volatile.Write(ref clientLaunchFailure, line);
             else if (line.Contains("CERTIFICATE_VERIFY_FAILED"))
                 Volatile.Write(ref clientLaunchFailure, "certificate");
             else if (line.Contains(ResourceImportRequired))
@@ -360,13 +363,23 @@ internal sealed class Launcher
         Button("OnlineStart").Click += (sender, eventArgs) => Act(() => Play(online));
         Button("OfflineStop").Click += (sender, eventArgs) => Act(() => CloseClient(offline));
         Button("OnlineStop").Click += (sender, eventArgs) => Act(() => CloseClient(online));
-        Button("ClubOpen").Click += (sender, eventArgs) => Act(() => OpenClub(window, social == null || social.Account == null));
-        Button("ClubBrowse").Click += (sender, eventArgs) => Act(() => OpenClub(window, social == null || social.Account == null));
+        var profiles = (ContextMenu)window.FindResource("ClubProfiles");
+        onlineProfileChoice = (MenuItem)profiles.Items[0];
+        offlineProfileChoice = (MenuItem)profiles.Items[1];
+        onlineProfileChoice.Click += delegate { SelectClubProfile(false); };
+        offlineProfileChoice.Click += delegate { SelectClubProfile(true); };
+        profiles.Opened += delegate { UpdateAccount(initialized && !closing && !transferringSave, ClientBusy(offline)); };
+        foreach (string name in new[] { "ClubOpen", "ClubAvatar", "ClubBrowse" })
+        {
+            var link = Button(name);
+            link.ContextMenu = profiles;
+            ContextMenuService.SetShowOnDisabled(link, true);
+            link.Click += delegate { Act(() => OpenClub(window, OfflineClubSelected)); };
+        }
         Button("ClubShop").Click += (sender, eventArgs) => Act(() => OpenClub(window, false, true));
         Button("SettingsOpen").Click += (sender, eventArgs) => Act(() => EditSettings());
         Button("FilesOpen").Click += (sender, eventArgs) => Act(() => EditSettings(false, 1));
-        Button("ProfileOpen").Click += (sender, eventArgs) => Act(() =>
-            new OfflineProfile(window, RunOfflineProfile) { OpenCollection = owner => OpenClub(owner, true) }.Show());
+        Button("ProfileOpen").Click += (sender, eventArgs) => Act(() => EditOffline((Window)offline.View ?? window));
         Button("ChangeScene").Click += (sender, eventArgs) => Act(() =>
         {
             bool river = settings.ShowRiver;
@@ -398,6 +411,7 @@ internal sealed class Launcher
         window.Loaded += async (sender, eventArgs) => await Initialize();
         window.Closing += (sender, eventArgs) =>
         {
+            if (transferringSave) { eventArgs.Cancel = true; Say("Wait for the save transfer to finish."); return; }
             if (canClose || session == null)
                 return;
             eventArgs.Cancel = true;
@@ -409,6 +423,7 @@ internal sealed class Launcher
         };
         window.Closed += (sender, eventArgs) =>
         {
+            if (settingsWindow != null) settingsWindow.Close();
             if (social != null) social.Dispose();
             DesktopTheme.Changed -= LayoutHome;
             SaveTime(true);
@@ -435,6 +450,7 @@ internal sealed class Launcher
                 throw new IOException("Could not find the game's data folder.");
             ItemIcons.Configure(state);
             var controller = Directory.CreateDirectory(Path.Combine(state, "controller")).FullName;
+            offlineIdentity = ClubPortrait.Load(controller);
             try
             {
                 stateLock = new FileStream(Path.Combine(controller, "launcher.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -491,29 +507,34 @@ internal sealed class Launcher
 
     private void EditSettings(bool showResources = false, int tab = 0)
     {
-        if (editSettingsOpen)
+        if (closing || transferringSave) return;
+        var recoveryMessages = clients.Select(client => client.ResourceRecoveryMessage)
+            .Where(message => message != null).Distinct().ToArray();
+        var recoveryMessage = recoveryMessages.Length == 1 ? recoveryMessages[0] : ResourceFallback;
+        if (settingsWindow != null)
+        {
+            if (showResources) LauncherSettings.ShowRecovery(settingsWindow, recoveryMessage);
+            else ((TabControl)settingsWindow.FindName("SettingsTabs")).SelectedIndex = tab;
+            if (settingsWindow.WindowState == WindowState.Minimized) settingsWindow.WindowState = WindowState.Normal;
+            settingsWindow.Activate();
             return;
-        bool retryLaunch = false;
-        editSettingsOpen = true;
-        try
-        {
-            var recoveryMessages = clients.Select(client => client.ResourceRecoveryMessage)
-                .Where(message => message != null).Distinct().ToArray();
-            var recoveryMessage = recoveryMessages.Length == 1 ? recoveryMessages[0] : ResourceFallback;
-            var saved = LauncherSettings.Edit(window, settings, draft => draft.Write(settingsPath, json),
-                CheckRemoteServer, CheckUpdates, PrepareResources, CancelResourceDownload, () =>
-                OpenDirectory(Directory.CreateDirectory(Path.Combine(state, "data")).FullName),
-                showResources ? 1 : tab, showResources ? recoveryMessage : ResourceStatusMessage(),
-                recoveryMessages.Length != 0, out retryLaunch);
-            if (saved != null)
-            {
-                settings = saved;
-                LoadLauncherImages();
-            }
         }
-        finally { editSettingsOpen = false; }
-        if (retryLaunch)
+        bool retryLaunch = false;
+        var editor = LauncherSettings.CreateEditor(window, settings, (draft, retry) =>
         {
+            if (closing) throw new InvalidOperationException("The launcher is closing.");
+            draft.Write(settingsPath, json);
+            settings = draft;
+            retryLaunch = retry;
+            LoadLauncherImages();
+        }, CheckRemoteServer, CheckUpdates, PrepareResources, CancelResourceDownload, () =>
+            OpenDirectory(Directory.CreateDirectory(Path.Combine(state, "data")).FullName),
+            showResources ? 1 : tab, showResources ? recoveryMessage : ResourceStatusMessage(),
+            recoveryMessages.Length != 0);
+        editor.Closed += delegate
+        {
+            settingsWindow = null;
+            if (!retryLaunch || closing) return;
             foreach (var client in clients.Where(pending => pending.ResourceRecoveryMessage != null))
                 Act(() =>
                 {
@@ -527,7 +548,10 @@ internal sealed class Launcher
                 keepLauncherOpen = false;
                 window.Hide();
             }
-        }
+        };
+        settingsWindow = editor;
+        try { editor.Show(); }
+        catch { settingsWindow = null; throw; }
     }
 
     private void LoadLauncherImages()
@@ -638,7 +662,6 @@ internal sealed class Launcher
     {
         var icon = gameArtwork ?? defaultGameIcon;
         bool showScene = settings.ShowSchool && gameScene != null && !customCover;
-        Find<Image>("GameIcon").Source = icon;
         window.Icon = icon;
         var hero = Find<ImageBrush>("HeroArtwork");
         hero.ImageSource = showScene ? gameScene : launcherArtwork;
@@ -649,19 +672,83 @@ internal sealed class Launcher
 
     private DateTime? restartOfflineBy;
 
-    private void EditOfflineInGame(GameWindow view)
+    private OfflineProfile offlineEditor;
+    private ClubPortrait offlineIdentity;
+    private bool writingOffline;
+    private bool transferringSave;
+
+    private async Task<string> TransferOfflineSave(bool import, string path, IProgress<string> progress)
     {
-        if (closing || restartOfflineBy.HasValue || offline.View != view || !offline.HadGameFrame) return;
-        var editor = new OfflineProfile(view, RunOfflineProfile) { OpenCollection = owner => OpenClub(owner, true) };
-        editor.Show();
-        if (editor.Restart && offline.View == view && !closing)
+        if (ClientBusy(offline) || restartOfflineBy.HasValue || closing || dataJob != null || writingOffline)
+            throw new InvalidOperationException("Close offline play and wait for pending changes before transferring a save.");
+        if (offlineClub != null || library.IsOpen || settingsWindow != null)
+            throw new InvalidOperationException("Close the offline Club, Advanced, story, 3D and settings windows before transferring a save.");
+        transferringSave = writingOffline = true;
+        try
         {
-            CloseClient(offline);
-            restartOfflineBy = DateTime.UtcNow.AddSeconds(90);
+            UpdateControls();
+            string result = await Task.Run(() => OfflineSave.Transfer(state, import, path, progress));
+            if (import)
+            {
+                offlinePlayTime.Reset();
+                previousPlayTime = 0;
+                if (File.Exists(playTimePath))
+                    long.TryParse(File.ReadAllText(playTimePath), NumberStyles.None, CultureInfo.InvariantCulture, out previousPlayTime);
+                DesktopTheme.OfflinePlaySeconds = savedPlayTime = previousPlayTime;
+                offlineIdentity = ClubPortrait.Load(Path.GetDirectoryName(settingsPath));
+                settings = LauncherSettings.Read(settingsPath, json);
+                badgeTime = DateTime.MinValue;
+                offlineLabel = null;
+                offlineLevel = 0;
+                offlineLeader = 1;
+                ReadOfflineBadge();
+                UpdateEditorPortrait();
+            }
+            return result;
+        }
+        finally
+        {
+            transferringSave = writingOffline = false;
+            UpdateControls();
         }
     }
 
+    private void EditOffline(Window owner)
+    {
+        var view = owner as GameWindow;
+        if (closing || restartOfflineBy.HasValue || (view != null && (offline.View != view || !offline.HadGameFrame))) return;
+        if (offlineEditor != null) { offlineEditor.Activate(); return; }
+        var editor = new OfflineProfile(owner, RunOfflineProfile) {
+            TransferSave = TransferOfflineSave,
+            OpenCollection = parent => OpenClub(owner, true),
+            OpenLibrary = page => OpenClub(owner, true, section: page == "studio" ? "pickCharacter" : page)
+        };
+        editor.Closed += delegate
+        {
+            offlineEditor = null;
+            if (editor.Restart && view != null && offline.View == view && !closing)
+            {
+                CloseClient(offline);
+                restartOfflineBy = DateTime.UtcNow.AddSeconds(90);
+            }
+        };
+        offlineEditor = editor;
+        UpdateEditorPortrait();
+        editor.Show();
+    }
+
+    private void UpdateEditorPortrait()
+    {
+        if (offlineEditor == null) return;
+        var localName = offlineIdentity == null ? null : offlineIdentity.name;
+        offlineEditor.SetIdentity(!string.IsNullOrWhiteSpace(localName) ? localName : offlineLabel,
+            (offlineIdentity == null ? null : offlineIdentity.Image) ?? ItemIcons.Lookup(-1, offlineLeader)
+            ?? (ImageSource)window.FindResource("DefaultPortrait"));
+    }
+
     private string offlineLabel;
+    private int offlineLevel;
+    private int offlineLeader = 1;
     private DateTime badgeTime;
     private void ReadOfflineBadge()
     {
@@ -669,11 +756,19 @@ internal sealed class Launcher
         try
         {
             var badge = new FileInfo(Path.Combine(state, @"offline-device\collection-badge.json"));
-            if (!badge.Exists || badge.Length > 1024 || badge.LastWriteTimeUtc == badgeTime) return;
+            if (!badge.Exists || badge.Length > 1024) { offlineLevel = 0; badgeTime = DateTime.MinValue; return; }
+            if (badge.LastWriteTimeUtc == badgeTime) return;
+            offlineLevel = 0;
             var data = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(badge.FullName, Utf8));
             if (data != null && data.ContainsKey("name") && data.ContainsKey("level") && data["name"] is string
                 && data["level"] is int && (string)data["name"] != "")
-                offlineLabel = data["name"] + "  ·  Lv. " + data["level"];
+            {
+                offlineLevel = Math.Max(0, (int)data["level"]);
+                offlineLabel = (string)data["name"] + (offlineLevel > 0 ? "  ·  Lv. " + offlineLevel : "");
+            }
+            object leader;
+            offlineLeader = data != null && data.TryGetValue("leader", out leader) && leader is int &&
+                (int)leader >= 1 && (int)leader <= 8 ? (int)leader : 1;
             badgeTime = badge.LastWriteTimeUtc;
         }
         catch (IOException) { }
@@ -682,57 +777,103 @@ internal sealed class Launcher
         catch (InvalidOperationException) { }
     }
 
-    private ClubWindow onlineClub;
+    private ClubWindow onlineClub, offlineClub;
+    private readonly ClubWindow.LibraryWindows library = new ClubWindow.LibraryWindows();
+    private bool previousOfflineBusy;
 
-    private void OpenClub(Window owner, bool local, bool shop = false, bool messages = false, int peer = 0, bool gallery = false)
+    private void OpenClub(Window owner, bool local, bool shop = false, bool messages = false, int peer = 0, bool gallery = false, string section = null)
     {
-        if (closing || settings == null) return;
+        if (closing || transferringSave || settings == null) return;
         if (!local && (social == null || social.Account == null))
         {
             MessageBox.Show(owner, "Enter the online game once to link this launcher to your player account.",
                 "Player Club", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (!local && onlineClub != null)
+        bool separate = local && (section == "story" || section == "studio" || section == "advanced");
+        var open = separate ? library.Find(section) : local ? offlineClub : onlineClub;
+        if (open != null)
         {
-            if (messages) onlineClub.ShowConversation(peer);
-            else if (gallery) onlineClub.ShowGallery();
+            if (messages) open.ShowConversation(peer);
+            else if (gallery) open.ShowGallery();
+            else open.ShowSection(section ?? (shop ? "shop" : "profile"));
             return;
         }
         var club = new ClubWindow(owner, local ? null : social, RunOfflineProfile, shop, settings.BaseSuit, enabled =>
         {
             settings.BaseSuit = enabled;
             settings.Write(settingsPath, json);
-        }, label => offlineLabel = label) { OpenMessages = messages, RequestedPeer = peer, OpenGallery = gallery };
-        if (!local) onlineClub = club;
+        }, label => offlineLabel = label) { OpenMessages = messages, RequestedPeer = peer, OpenGallery = gallery,
+            OfflineIdentity = local ? offlineIdentity : null, OpenSection = section,
+            SceneAssets = new ClubScene(state, project),
+            OfflinePhotoFolder = local ? Path.Combine(state, @"offline-device\collection-photos") : null };
+        Action release = delegate
+        {
+            if (onlineClub == club) onlineClub = null;
+            if (offlineClub == club) offlineClub = null;
+        };
+        club.Closed += release;
+        if (local) club.Library = library;
+        if (separate) club.ConfigureLibrary(section, 0, 0);
+        else if (local) offlineClub = club;
+        else onlineClub = club;
         try { club.Show(); }
-        finally { if (onlineClub == club) onlineClub = null; }
+        catch { release(); throw; }
     }
 
     private async Task<string> RunOfflineProfile(string action, string input)
     {
+        if (transferringSave) throw new InvalidOperationException("Wait for the save transfer to finish.");
         if ((ClientBusy(offline) && (offline.View == null || !offline.HadGameFrame || offline.StopRequested)) || dataJob != null || closing)
             throw new InvalidOperationException("Close offline play and wait for game files to finish first.");
-        var args = new List<string> { "-StateRoot", state, "-OfflineProfileAction", action };
-        if (action == "collection")
+        bool reader = action == "library" || action == "storyEpisode" || action == "unlockStory";
+        bool activities = action == "offlineActivities";
+        bool write = action == "inventory" || action == "wallet" || action == "save" || action == "unlockStory" || activities;
+        bool reward = false, configSaved = false;
+        if (activities)
         {
-            if (input != null) args.AddRange(new[] { "-CollectionPhoto", input });
+            object verb;
+            if (!json.Deserialize<Dictionary<string,object>>(input).TryGetValue("action", out verb))
+                throw new InvalidOperationException("Choose an activity.");
+            configSaved = Equals(verb, "save") || Equals(verb, "gift");
+            reward = !Equals(verb, "list") && !Equals(verb, "save");
+            write = reward || configSaved;
+        }
+        if (write && writingOffline) throw new InvalidOperationException("Wait for the current offline edit to finish.");
+        if (action == "inventory" && ClientBusy(offline))
+            throw new InvalidOperationException("Close offline play before changing your wardrobe.");
+        var args = new List<string> { "-StateRoot", state, "-OfflineProfileAction", reader ? "collection" : activities ? "activities" : action };
+        if (action == "library") args.Add("-CollectionLibrary");
+        if (action == "collection" || reader)
+        {
+            if (input != null) args.AddRange(new[] {
+                action == "storyEpisode" ? "-StoryEpisode" : action == "unlockStory" ? "-UnlockStory" : "-CollectionPhoto", input });
             input = null;
-            if (offline.View != null && offline.HadGameFrame)
-            {
-                if (!string.IsNullOrWhiteSpace(sdk)) args.AddRange(new[] { "-SdkRoot", sdk });
-                args.AddRange(new[] { "-LiveCollection", "-EmulatorPort", offline.Port.ToString() });
-            }
+        }
+        if ((action == "collection" || reader || action == "wallet" || activities) && offline.View != null && offline.HadGameFrame)
+        {
+            if (!string.IsNullOrWhiteSpace(sdk)) args.AddRange(new[] { "-SdkRoot", sdk });
+            args.AddRange(new[] { "-LiveCollection", "-EmulatorPort", offline.Port.ToString() });
         }
         if (settings.EnglishMode) args.Add("-English");
         AddResourceArguments(args);
-        try { return await Task.Run(() => Capture(StartInfo(PowerShell, RunnerArguments(args)), 180000, input)); }
+        if (write) writingOffline = true;
+        try
+        {
+            string result = await Task.Run(() => Capture(StartInfo(PowerShell, RunnerArguments(args)), 180000, input));
+            if ((action == "save" || configSaved) && offlineClub != null) offlineClub.RefreshOfflineSave();
+            if ((action == "wallet" || action == "inventory" || reward) && offlineEditor != null &&
+                json.Deserialize<Dictionary<string, object>>(result).ContainsKey("inventoryVersion"))
+                offlineEditor.RefreshAfterClubEdit();
+            return result;
+        }
         catch (IOException error)
         {
             Trace.WriteLine(error);
             throw new IOException(error.Message.Contains(ResourceImportRequired) ? "Install Revival v014 in Game files first."
                 : "Could not read the offline profile. Check Game files and close any other offline game.");
         }
+        finally { if (write) writingOffline = false; }
     }
 
     private Task<string> PrepareResources(string option, string value, Action<ResourceTransfer> progress)
@@ -789,6 +930,7 @@ internal sealed class Launcher
         if (!string.IsNullOrEmpty(ca))
             options.AddRange(new[] { "-RemoteCaPath", ca });
         var info = StartInfo(PowerShell, RunnerArguments(options));
+        info.EnvironmentVariables["GRAVURE_LAUNCHER_VERSION"] = ClientUpdates.CurrentVersion;
         var output = await Task.Run(() => Capture(info, 35000));
         var result = json.Deserialize<Dictionary<string, string>>(output);
         string locale;
@@ -924,8 +1066,12 @@ internal sealed class Launcher
     {
         if (client.View != null)
             return;
-        var view = new GameWindow("To Love Ru — " + client.Name) { Icon = window.Icon };
-        if (client.IsOffline) view.EditProfile += () => Act(() => EditOfflineInGame(view));
+        var view = new GameWindow("To Love Ru — " + client.Name)
+        {
+            Icon = window.Icon,
+            PanShotCamera = client.IsOffline && settings.OfflinePanShotCamera
+        };
+        if (client.IsOffline) view.EditProfile += () => Act(() => EditOffline(view));
         else view.SavePhotoCard = jpeg =>
         {
             if (closing || social == null || client.View != view || client.StopRequested)
@@ -971,7 +1117,11 @@ internal sealed class Launcher
                         showGems = !showGems;
                     }
                 }
-                finally { receiveShop = null; }
+                finally
+                {
+                    receiveShop = null;
+                    if (client.IsOffline && !closing && offlineClub != null) offlineClub.RefreshOfflineSave();
+                }
             });
         };
         view.ControlsPinned = settings.ControlsPinned;
@@ -996,7 +1146,12 @@ internal sealed class Launcher
         {
             if (client.View != view) return;
             client.HadGameFrame = true;
-            if (client.IsOffline) offlinePlayTime.Start();
+            if (client.IsOffline)
+            {
+                offlinePlayTime.Start();
+                ReadOfflineNotice();
+                if (offlineClub != null) offlineClub.RefreshOfflineSave();
+            }
         };
         view.ConnectionLost += (sender, args) =>
         {
@@ -1058,7 +1213,8 @@ internal sealed class Launcher
             if (settings.EnglishMode)
                 options.Add("-English");
             if (settings.SkipTutorial) options.Add("-SkipTutorial");
-            if (settings.OfflineFreeShotCamera) options.Add("-OfflineFreeShotCamera");
+            if (settings.OfflinePanShotCamera) options.Add("-OfflinePanShotCamera");
+            else if (settings.OfflineFreeShotCamera) options.Add("-OfflineFreeShotCamera");
             if (settings.SkipGameplay) options.Add("-SkipGameplay");
             if (settings.UnlockQuests) options.Add("-UnlockQuests");
             if (settings.IncludeTrainingEvents)
@@ -1240,7 +1396,7 @@ internal sealed class Launcher
             window.Close();
             return;
         }
-        if (offerResourceImport && !closing && !editSettingsOpen)
+        if (offerResourceImport && !closing)
         {
             offerResourceImport = false;
             window.Dispatcher.BeginInvoke(new Action(() => Act(() => EditSettings(true))));
@@ -1295,7 +1451,7 @@ internal sealed class Launcher
             keepLauncherOpen = true;
             window.Show();
             window.Activate();
-            offerResourceImport = !editSettingsOpen;
+            offerResourceImport = true;
         }
     }
 
@@ -1354,6 +1510,7 @@ internal sealed class Launcher
                 if (!start.ErrorOutputSettled)
                     return;
                 var failure = start.ClientLaunchFailure;
+                var requiredUpdate = client.IsOffline ? null : LauncherSettings.LauncherUpdateMessage(failure);
                 client.Start = null;
                 start.Process.Dispose();
                 if (client.StopRequested)
@@ -1365,6 +1522,8 @@ internal sealed class Launcher
                 {
                     OfferImport(client, start.RequiredPackage);
                 }
+                else if (requiredUpdate != null)
+                    FailClient(client, requiredUpdate);
                 else if (failure == "certificate")
                     FailClient(client, "Server certificate not recognized. For a private server, choose its ca.pem in Settings.");
                 else if (failure == GameExited)
@@ -1511,7 +1670,10 @@ internal sealed class Launcher
             parameters.AddRange(new[] { "-SdkRoot", sdk });
         parameters.AddRange(args);
         bool trackClient = args.Contains("-ClientOnly") || (args.Contains("-Offline") && args.Contains("-ReadyFile"));
-        return StartProcessJob(name, StartInfo(PowerShell, RunnerArguments(parameters)), trackClient);
+        var info = StartInfo(PowerShell, RunnerArguments(parameters));
+        if (args.Contains("-LauncherBinding"))
+            info.EnvironmentVariables["GRAVURE_LAUNCHER_VERSION"] = ClientUpdates.CurrentVersion;
+        return StartProcessJob(name, info, trackClient);
     }
 
     private Job StartProcessJob(string name, ProcessStartInfo info, bool trackClient)
@@ -1695,6 +1857,31 @@ internal sealed class Launcher
             : recoveryStatus + ".";
     }
 
+    private string offlineNotice;
+    private DateTime offlineNoticeUntil;
+    private void ReadOfflineNotice()
+    {
+        offlineNotice = null;
+        var file = new FileInfo(Path.Combine(state, @"offline-device\club-activities.json"));
+        try
+        {
+            if (!file.Exists || file.Length > 65536 || (file.Attributes & FileAttributes.ReparsePoint) != 0) return;
+            var rules = json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file.FullName));
+            object message;
+            var config = rules["config"] as Dictionary<string,object>;
+            if (config != null && config.TryGetValue("welcome", out message) && message is string)
+            {
+                var text = ((string)message).Trim();
+                if (text.Length > 0 && text.Length <= 360)
+                {
+                    offlineNotice = text.Replace('\n',' ').Replace('\r',' ');
+                    offlineNoticeUntil = DateTime.UtcNow.AddSeconds(15);
+                }
+            }
+        }
+        catch (Exception ex) { Trace.WriteLine(ex); }
+    }
+
     private string UpdateServerNotice(Client client)
     {
         string notice = null;
@@ -1719,6 +1906,8 @@ internal sealed class Launcher
                     notice = "The remote server is offline. Retry in the game when it comes back.";
             }
         }
+        if (notice == null && client.IsOffline && client.HadGameFrame && !client.StopRequested && DateTime.UtcNow < offlineNoticeUntil)
+            notice = offlineNotice;
         if (client.View != null)
             client.View.SetServerNotice(notice);
         return notice;
@@ -1836,7 +2025,7 @@ internal sealed class Launcher
         if (initialized && !closing && ClientUpdates.Enabled && DateTime.UtcNow >= nextUpdateCheck
                 && (updateCheck == null || updateCheck.IsCompleted)) CheckUpdates();
         if (offlinePlayTime.IsRunning) SaveTime(false);
-        bool enabled = initialized && !closing;
+        bool enabled = initialized && !closing && !transferringSave;
         bool canLaunch = enabled && dataJob == null;
         RefreshUpdateAction();
         Uri selectedEndpoint = null;
@@ -1860,6 +2049,12 @@ internal sealed class Launcher
         Button("OfflineStart").Tag = preferOffline ? "Preferred" : null;
         bool onlineBusy = ClientBusy(online);
         bool offlineBusy = ClientBusy(offline);
+        if (previousOfflineBusy && !offlineBusy && !closing)
+        {
+            if (offlineClub != null) offlineClub.RefreshOfflineSave();
+            library.Refresh();
+        }
+        previousOfflineBusy = offlineBusy;
         UpdateSession(online, onlineBusy);
         UpdateSession(offline, offlineBusy);
         LayoutSessions((onlineBusy ? 1 : 0) + (offlineBusy ? 1 : 0));
@@ -1868,7 +2063,8 @@ internal sealed class Launcher
         Button("SettingsOpen").IsEnabled = Button("GameplayOpen").IsEnabled = enabled;
         Button("LogFolder").IsEnabled = initialized;
         Button("FilesOpen").IsEnabled = Button("SocialOpen").IsEnabled = enabled;
-        Button("ProfileOpen").IsEnabled = canLaunch && !offlineBusy;
+        Button("ProfileOpen").IsEnabled = enabled && (offlineBusy
+            ? offline.View != null && offline.HadGameFrame && !offline.StopRequested : canLaunch);
         if (enabled) UpdateSocial(selectedEndpoint, onlineBusy, offlineBusy, onlineIssue);
         UpdateAccount(enabled, offlineBusy);
         Text("SocialGlyph", social == null ? "\uE774" : "\uE8BD");
@@ -1892,19 +2088,107 @@ internal sealed class Launcher
         }
     }
 
+    // Permission to connect during an offline-only game is session-local.
+    // A saved preference for Online must never start a connection by itself.
+    private enum OfflineLink { Normal, NoServer, Available, Connecting, Connected, Failed, Unlinked }
+    private OfflineLink offlineLink;
+
+    // Choosing a local portrait changes only the launcher's Club shortcuts.
+    // Gameplay, messages, the server shop and admin rights keep their own identity.
+    private bool OfflineClubSelected
+    {
+        get { return settings.PreferOfflineClub || social == null || social.Account == null; }
+    }
+
+    private void SelectClubProfile(bool local)
+    {
+        if (closing || transferringSave) return;
+        bool old = settings.PreferOfflineClub;
+        var oldLink = offlineLink;
+        try
+        {
+            if (!(local ? offlineProfileChoice : onlineProfileChoice).IsEnabled) return;
+            if (offlineLink != OfflineLink.Normal && offlineLink != OfflineLink.NoServer)
+            {
+                if (local) offlineLink = OfflineLink.Available;
+                else if (offlineLink != OfflineLink.Connected) offlineLink = OfflineLink.Connecting;
+            }
+            else if (!local && (social == null || social.Account == null)) return;
+            if (old == local) return;
+            settings.PreferOfflineClub = local;
+            settings.Write(settingsPath, json);
+        }
+        catch (Exception ex)
+        {
+            settings.PreferOfflineClub = old;
+            offlineLink = oldLink;
+            ShowError(ex);
+        }
+        finally { UpdateAccount(initialized && !closing && !transferringSave, ClientBusy(offline)); }
+    }
+
     private void UpdateAccount(bool enabled, bool offlineBusy)
     {
+        bool linked = social != null && social.Account != null;
+        bool local = OfflineClubSelected;
         bool admin = enabled && social != null && social.IsAdmin;
-        Button("AdminOpen").Visibility = Find<Border>("AdminBadge").Visibility = admin ? Visibility.Visible : Visibility.Collapsed;
+        Button("AdminOpen").Visibility = admin ? Visibility.Visible : Visibility.Collapsed;
+        Find<Border>("AdminBadge").Visibility = admin && !local ? Visibility.Visible : Visibility.Collapsed;
         Button("AdminOpen").IsEnabled = admin;
         Button("AdminOpen").ToolTip = localAccount ? "Open To Love Ru Admin" : "Manage players on this server";
-        bool linked = social != null && social.Account != null;
-        if (!linked) ReadOfflineBadge();
+        if (local || offlineEditor != null || Button("ClubOpen").ContextMenu.IsOpen) ReadOfflineBadge();
         Button("ClubShop").Visibility = linked ? Visibility.Visible : Visibility.Collapsed;
         Button("ClubShop").IsEnabled = enabled && linked;
-        Button("ClubOpen").IsEnabled = Button("ClubBrowse").IsEnabled = enabled && (linked || dataJob == null);
-        Button("ClubBrowse").Content = linked ? "Profile" : "Offline profile";
-        Text("Account", linked ? social.Account : offlineLabel ?? (offlineBusy ? "Playing offline" : "Offline profile"));
+        Button("ClubShop").ToolTip = local ? "Shop and Gacha for your online account" : "Shop and Gacha";
+        bool ready = dataJob == null && !restartOfflineBy.HasValue &&
+            (!offlineBusy || (offline.View != null && offline.HadGameFrame && !offline.StopRequested));
+        bool connect = offlineLink == OfflineLink.Available || offlineLink == OfflineLink.Failed || offlineLink == OfflineLink.Unlinked;
+        bool pending = offlineLink == OfflineLink.Connecting;
+        onlineProfileChoice.IsEnabled = enabled && !pending && (linked || connect);
+        offlineProfileChoice.IsEnabled = enabled && (ready || pending);
+        onlineProfileChoice.IsChecked = !local;
+        offlineProfileChoice.IsChecked = local;
+        string offlineHint = dataJob != null ? "Wait for game files to finish." : "Wait for offline play to be ready.";
+        string localName = offlineIdentity == null ? null : offlineIdentity.name;
+        string localTitle = !string.IsNullOrEmpty(localName) ? localName + (offlineLevel > 0 ? "  ·  Lv. " + offlineLevel : "")
+            : offlineLabel ?? "Local player";
+        string notice = pending ? "Connecting to your online profile…" :
+            offlineLink == OfflineLink.Failed ? "Connection failed. Right-click to retry." :
+            offlineLink == OfflineLink.Unlinked ? "Play online once to link your account." : null;
+        onlineProfileChoice.Tag = linked ? social.Account :
+            offlineLink == OfflineLink.Available ? "Connect while playing offline" :
+            offlineLink == OfflineLink.Failed ? "Connection failed. Try again" :
+            offlineLink == OfflineLink.Unlinked ? "Check for a linked account again" :
+            notice ?? (social == null ? "Check your server in Settings." : "Play online to link your account.");
+        offlineProfileChoice.Tag = pending ? "Cancel connection" : ready ? localTitle : offlineHint;
+        var fallback = (ImageSource)window.FindResource("DefaultPortrait");
+        var localPicture = (offlineIdentity == null ? null : offlineIdentity.Image) ?? ItemIcons.Lookup(-1, offlineLeader) ?? fallback;
+        onlineProfileChoice.Icon = linked ? social.AccountPicture() ?? ItemIcons.Lookup(-1, 1) ?? fallback : fallback;
+        offlineProfileChoice.Icon = localPicture;
+        UpdateEditorPortrait();
+        string title = local ? localTitle : social.Account;
+        string mode = local ? "Offline" : "Online";
+        Text("Account", title);
+        Text("ClubMode", pending ? "Connecting…" : mode + "  ·  Player Club");
+        Find<Image>("GameIcon").Source = local ? localPicture : (ImageSource)onlineProfileChoice.Icon;
+        Find<System.Windows.Shapes.Ellipse>("PresenceDot").Visibility = local ? Visibility.Collapsed : Visibility.Visible;
+        Find<System.Windows.Shapes.Ellipse>("LocalDot").Visibility = local ? Visibility.Visible : Visibility.Collapsed;
+        // SocialHub keeps its own live summary so switching back never needs a reconnect.
+        bool showLocal = settings.PreferOfflineClub || notice != null;
+        Find<StackPanel>("SocialSummary").Visibility = showLocal ? Visibility.Collapsed : Visibility.Visible;
+        Find<StackPanel>("LocalSummary").Visibility = showLocal ? Visibility.Visible : Visibility.Collapsed;
+        Text("LocalTitle", localTitle);
+        Text("LocalDetail", notice ?? (ready ? "Offline   ·   " + DesktopTheme.PlayTime(DesktopTheme.OfflinePlaySeconds) : offlineHint));
+        Find<TextBlock>("LocalDetail").ToolTip = Find<TextBlock>("LocalDetail").Text;
+        Button("ClubBrowse").Content = local ? "Offline profile" : "Profile";
+        foreach (string name in new[] { "ClubOpen", "ClubAvatar", "ClubBrowse" })
+        {
+            var link = Button(name);
+            link.IsEnabled = enabled && !pending && (!local || ready);
+            link.ToolTip = (notice ?? (local && !ready ? offlineHint : "Open " + mode.ToLowerInvariant() + " Player Club")) +
+                "\nRight-click to switch profiles.";
+            System.Windows.Automation.AutomationProperties.SetName(link, mode + " Player Club, " + title);
+        }
     }
 
     private void UpdateSocial(Uri selected, bool onlineBusy, bool offlineBusy, string issue)
@@ -1936,8 +2220,14 @@ internal sealed class Launcher
             catch (IOException) { endpoint = null; }
             catch (UnauthorizedAccessException) { endpoint = null; }
         }
-        if (endpoint == null || offlineOnly)
+        if (!offlineOnly) offlineLink = OfflineLink.Normal;
+        else if (endpoint == null) offlineLink = OfflineLink.NoServer;
+        else if (offlineLink == OfflineLink.Normal || offlineLink == OfflineLink.NoServer)
+            offlineLink = OfflineLink.Available;
+        bool optedIn = offlineLink == OfflineLink.Connecting || offlineLink == OfflineLink.Connected;
+        if (endpoint == null || (offlineOnly && !optedIn))
         {
+            if (onlineClub != null) onlineClub.Close();
             if (social != null) { social.Dispose(); social = null; }
             Text("SocialTitle", offlineOnly ? "Playing offline" : "No server connection");
             string hint = offlineOnly ? "This save stays on your PC." : !settings.UseRemoteServer ? "Choose a server or play offline." : issue ?? "Check your server settings.";
@@ -1951,6 +2241,7 @@ internal sealed class Launcher
         var identity = LauncherSettings.RemoteOrigin(endpoint) + "|" + fingerprint;
         if (social == null || social.Identity != identity)
         {
+            if (onlineClub != null) onlineClub.Close();
             if (social != null) social.Dispose();
             var arguments = string.IsNullOrEmpty(ca) ? new[] { "--url", LauncherSettings.RemoteOrigin(endpoint) } :
                 new[] { "--host", endpoint.IdnHost, "--port", endpoint.Port.ToString(CultureInfo.InvariantCulture), "--ca", ca,
@@ -1971,6 +2262,18 @@ internal sealed class Launcher
         }
         if (!onlineBusy) social.EndLaunch();
         social.Tick();
+        if (offlineOnly)
+        {
+            if (social.ConnectionFailed || social.NeedsRegistration)
+            {
+                offlineLink = social.ConnectionFailed ? OfflineLink.Failed : OfflineLink.Unlinked;
+                if (onlineClub != null) onlineClub.Close();
+                social.Dispose();
+                social = null;
+                Text("SocialLabel", "Server settings");
+            }
+            else offlineLink = social.Account == null ? OfflineLink.Connecting : OfflineLink.Connected;
+        }
     }
 
     private Task<string> SocialRequest(string[] arguments, string request)
@@ -1998,8 +2301,9 @@ internal sealed class Launcher
         });
     }
 
-    private static bool CanStart(Client client)
+    private bool CanStart(Client client)
     {
+        if (client.IsOffline && writingOffline) return false;
         return !ClientBusy(client);
     }
 

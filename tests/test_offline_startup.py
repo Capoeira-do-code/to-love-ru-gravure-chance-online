@@ -24,8 +24,8 @@ class OfflineStartupTests(unittest.TestCase):
         root = self.state / "localization"
         self.files = {}
         for name in (
-            "release/retake-stats-v1/shop-entry-v7/stock/libspsys.so",
-            "release/retake-stats-v1/shop-entry-v7/english/libspsys.so",
+            "release/retake-stats-v1/shop-entry-v8/stock/libspsys.so",
+            "release/retake-stats-v1/shop-entry-v8/english/libspsys.so",
             "en/v80/catalog.json", "en/v80/native/offline/libspsys.so", "en/v80/adv/Plot.lzs",
             "en/v80/offline/built_in/title.lzs", "stock/offline/built_in/title.lzs",
             "stock/built_in/built_in.lzs", "stock/native/offline/libspsys.so",
@@ -51,7 +51,7 @@ class OfflineStartupTests(unittest.TestCase):
             return cache.cache_status(self.state, english=True, animate_home=True, include_training_events=False)
 
         self.assertEqual(status(), "ready")
-        self.files["release/retake-stats-v1/shop-entry-v7/english/libspsys.so"].unlink()
+        self.files["release/retake-stats-v1/shop-entry-v8/english/libspsys.so"].unlink()
         self.assertEqual(status(), "gameplay")
         self.files["en/v80/catalog.json"].write_bytes(b"modified")
         self.assertEqual(status(), "prepare")

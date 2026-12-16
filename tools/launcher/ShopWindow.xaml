@@ -68,7 +68,7 @@
                                 </Viewbox>
                                 <TextBlock Text="{Binding Price}" Margin="0,2,0,0" Foreground="{DynamicResource UiAccent}" Typography.NumeralAlignment="Tabular"/>
                             </StackPanel>
-                            <TextBlock Grid.Column="2" Text="&#xE946;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal"
+                            <TextBlock Grid.Column="2" Text="{Binding ActionIcon}" FontFamily="Segoe MDL2 Assets" FontWeight="Normal"
                                        Foreground="{DynamicResource UiMuted}" VerticalAlignment="Center"/>
                         </Grid>
                         <DataTemplate.Triggers>
@@ -96,11 +96,41 @@
             <Setter Property="MinWidth" Value="36"/>
             <Setter Property="Background" Value="{DynamicResource UiPanel}"/>
         </Style>
+        <Style x:Key="OptionsDisclosure" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource UiSecondary}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="9,9">
+                            <DockPanel>
+                                <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" Margin="0,1,9,0" VerticalAlignment="Center"/>
+                                <Path x:Name="Chevron" DockPanel.Dock="Right" Data="M0,5 L5,0 10,5" VerticalAlignment="Center"
+                                      StrokeThickness="1.5" Stroke="{TemplateBinding Foreground}"/>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource UiSoft}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource UiAccent}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Chevron" Property="Data" Value="M0,0 L5,5 10,0"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <Grid Background="{DynamicResource UiBackground}">
     <DockPanel x:Name="ShopBody">
         <DockPanel DockPanel.Dock="Bottom" Margin="22,5,22,12">
             <Button Content="Close" DockPanel.Dock="Right" IsCancel="True" Style="{StaticResource UiQuietButton}"/>
+            <ToggleButton x:Name="OfflineOptions" DockPanel.Dock="Left" Visibility="Collapsed" Content="Offline options" Style="{StaticResource OptionsDisclosure}" MinWidth="158"/>
             <Button x:Name="Reload" HorizontalAlignment="Left" Style="{StaticResource Step}" Padding="14,4"
                     AutomationProperties.Name="Refresh shop" ToolTip="Refresh shop">
                 <StackPanel Orientation="Horizontal">
@@ -110,16 +140,18 @@
             </Button>
         </DockPanel>
         <ScrollViewer x:Name="ShopScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="22,20,22,8">
-                <DockPanel Margin="0,0,0,16">
+            <StackPanel x:Name="ShopContents" Margin="22,20,22,4">
+                <DockPanel x:Name="HeadingBar" Margin="0,0,0,16">
                     <Button DockPanel.Dock="Right" x:Name="Coins" Style="{StaticResource Step}" Visibility="Collapsed" ToolTip="Browse items for coins">
                         <StackPanel Orientation="Horizontal">
                             <Image x:Name="CoinArt" Width="18" Height="18" Margin="0,0,7,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                             <TextBlock Text="Coin Shop"/>
                         </StackPanel>
                     </Button>
-                    <TextBlock x:Name="Heading" Text="Gem Shop" FontWeight="SemiBold" FontSize="28" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="Mode" Margin="12,3,6,0" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource UiMuted}"/>
+                    <TextBlock x:Name="Heading" Text="Gem Shop" FontWeight="Bold" FontSize="28" VerticalAlignment="Center"/>
+                    <Border Margin="12,3,6,0" VerticalAlignment="Center" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource UiBorder}" Padding="12,0,0,0">
+                        <TextBlock x:Name="Mode" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource UiMuted}"/>
+                    </Border>
                 </DockPanel>
                 <Border x:Name="Tabs" Visibility="Collapsed" Margin="0,0,0,14" BorderBrush="{DynamicResource UiBorder}" BorderThickness="0,0,0,1">
                     <Border.Resources>
@@ -130,75 +162,109 @@
                         <Button x:Name="PacksTab" Content="Gem packs"/>
                     </UniformGrid>
                 </Border>
-                <Border x:Name="ClaimPanel" Style="{StaticResource UiPanelBorder}" CornerRadius="4" Padding="20,20">
-                    <StackPanel>
-                        <DockPanel>
-                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
-                                <TextBlock x:Name="Balance" FontWeight="SemiBold" FontSize="15" Text="…" Typography.NumeralAlignment="Tabular"/>
-                                <TextBlock Text=" gems" FontWeight="SemiBold" FontSize="15"/>
-                            </StackPanel>
-                            <Image x:Name="GemArt" Width="52" Height="52" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock x:Name="BalanceLabel" Text="Free gems" FontWeight="SemiBold" FontSize="17"/>
-                                <TextBlock x:Name="Allowance" Margin="0,2,0,0" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </DockPanel>
-                        <StackPanel x:Name="Claim">
-                            <Border x:Name="Meter" Background="{DynamicResource UiSoft}" Height="4" CornerRadius="2" Margin="0,20,0,0" Visibility="Collapsed">
-                                <Border x:Name="Fill" Background="{DynamicResource UiOk}" CornerRadius="2" HorizontalAlignment="Left" Width="0"/>
-                            </Border>
-                            <TextBlock x:Name="Reset" Margin="0,14,0,0" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap" Visibility="Collapsed"/>
-                            <StackPanel x:Name="Order">
-                                <DockPanel Margin="0,18,0,10">
-                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                                        <Button x:Name="Minus" Content="−" Style="{StaticResource Step}" AutomationProperties.Name="Decrease quantity"/>
-                                        <TextBox x:Name="Quantity" Style="{StaticResource UiTextBox}" Width="88" Margin="6,0" Text="1" MaxLength="9" Padding="3,0"
-                                                 TextAlignment="Center" FontWeight="SemiBold" AutomationProperties.Name="Quantity"/>
-                                        <Button x:Name="Plus" Content="+" Style="{StaticResource Step}" AutomationProperties.Name="Increase quantity"/>
-                                        <Button x:Name="All" Content="Max" Margin="6,0,0,0" Style="{StaticResource Step}"/>
-                                    </StackPanel>
-                                    <TextBlock Text="Quantity" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <TextBlock x:Name="Projected" Foreground="{DynamicResource UiMuted}" Margin="0,0,0,13" TextWrapping="Wrap"/>
-                            </StackPanel>
-                            <Border x:Name="Unavailable" Background="{DynamicResource UiField}" CornerRadius="{DynamicResource UiInnerRadius}" Padding="14" Margin="0,16,0,12" Visibility="Collapsed">
-                                <TextBlock x:Name="Why" Foreground="{DynamicResource UiSecondary}" TextWrapping="Wrap"/>
-                            </Border>
-                            <Button x:Name="Confirm" Style="{StaticResource UiPrimaryButton}" Content="Claim free gems" IsEnabled="False" IsDefault="True"/>
+                <Grid x:Name="BalanceBanner" Height="84" Background="#211C45" ClipToBounds="True">
+                    <Image x:Name="PackScene" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#F0181630" Offset="0"/>
+                                <GradientStop Color="#A41E1A46" Offset=".55"/>
+                                <GradientStop Color="#08271842" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <StackPanel Margin="18,0" VerticalAlignment="Center">
+                        <TextBlock Text="GEM BALANCE" FontSize="11" Foreground="#E7E1FF" FontWeight="SemiBold"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="{StaticResource Crystal}" Width="29" Margin="0,4,9,0"/>
+                            <TextBlock x:Name="Balance" Text="…" FontSize="26" Foreground="White" FontWeight="Bold" Typography.NumeralAlignment="Tabular"/>
                         </StackPanel>
+                    </StackPanel>
+                </Grid>
+                <Border x:Name="ClaimPanel" Style="{StaticResource UiPanelBorder}" CornerRadius="3" Padding="0" Margin="0,14,0,0">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="76"/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <Grid MinHeight="76">
+                                <Path Fill="{DynamicResource UiTint}" Data="M0,0 H76 L60,76 H0 Z" Stretch="Fill"/>
+                                <Image Source="{StaticResource Crystal}" Width="42" Height="42" Margin="0,0,9,0"/>
+                            </Grid>
+                            <StackPanel Grid.Column="1" Margin="6,11,14,11" VerticalAlignment="Center">
+                                <TextBlock x:Name="BalanceLabel" Text="Free gems" FontWeight="SemiBold" FontSize="18"/>
+                                <TextBlock x:Name="Allowance" Margin="0,2,0,0" Foreground="{DynamicResource UiSecondary}" TextWrapping="Wrap"/>
+                                <Border x:Name="Meter" Background="{DynamicResource UiSoft}" Height="4" CornerRadius="2" Margin="0,10,0,0" Visibility="Collapsed">
+                                    <Border x:Name="Fill" Background="{DynamicResource UiOk}" CornerRadius="2" HorizontalAlignment="Left" Width="0"/>
+                                </Border>
+                                <TextBlock x:Name="Reset" Margin="0,5,0,0" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </Grid>
+                        <Border x:Name="Claim" BorderBrush="{DynamicResource UiBorder}" BorderThickness="0,1,0,0" Padding="16">
+                            <StackPanel>
+                                <StackPanel x:Name="Order">
+                                    <DockPanel>
+                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                            <Button x:Name="Minus" Content="−" Style="{StaticResource Step}" FontSize="17" AutomationProperties.Name="Decrease quantity"/>
+                                            <TextBox x:Name="Quantity" Style="{StaticResource UiTextBox}" Width="92" Margin="5,0" Text="1" MaxLength="9" Padding="3,0"
+                                                     TextAlignment="Center" FontWeight="SemiBold" AutomationProperties.Name="Quantity"/>
+                                            <Button x:Name="Plus" Content="+" Style="{StaticResource Step}" FontSize="17" AutomationProperties.Name="Increase quantity"/>
+                                            <Button x:Name="All" Content="Max" Margin="6,0,0,0" Style="{StaticResource Step}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="Quantity" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,16,0,17">
+                                        <TextBlock x:Name="Projected" DockPanel.Dock="Right" FontWeight="SemiBold" FontSize="14"
+                                                   Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="ProjectionLabel" Text="Balance after claim" Foreground="{DynamicResource UiSecondary}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </StackPanel>
+                                <Border x:Name="Unavailable" Background="{DynamicResource UiField}" CornerRadius="{DynamicResource UiInnerRadius}" Padding="14" Margin="0,0,0,12" Visibility="Collapsed">
+                                    <TextBlock x:Name="Why" Foreground="{DynamicResource UiSecondary}" TextWrapping="Wrap"/>
+                                </Border>
+                                <Button x:Name="Confirm" Style="{StaticResource UiPrimaryButton}" Template="{DynamicResource ActionSurface}"
+                                        Content="Claim free gems" MinHeight="42" FontSize="14" IsEnabled="False" IsDefault="True">
+                                    <Button.Resources>
+                                        <PathGeometry x:Key="ActionEdge" Figures="M0,10 L10,0 430,0 430,32 420,42 0,42 Z"/>
+                                    </Button.Resources>
+                                </Button>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </Border>
                 <StackPanel x:Name="Preview" Visibility="Collapsed">
-                    <Grid Height="82" Background="#211C45" ClipToBounds="True">
-                        <Image x:Name="PackScene" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <Rectangle>
-                            <Rectangle.Fill>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                    <GradientStop Color="#EF181630" Offset="0"/>
-                                    <GradientStop Color="#921E1A46" Offset=".55"/>
-                                    <GradientStop Color="#08271842" Offset="1"/>
-                                </LinearGradientBrush>
-                            </Rectangle.Fill>
-                        </Rectangle>
-                        <StackPanel Margin="18,0" VerticalAlignment="Center">
-                            <TextBlock Text="GEM BALANCE" FontSize="11" Foreground="#E7E1FF" FontWeight="SemiBold"/>
-                            <StackPanel Orientation="Horizontal">
-                                <Image Source="{StaticResource Crystal}" Width="29" Margin="0,4,9,0"/>
-                                <TextBlock Text="{Binding ElementName=Balance,Path=Text}" FontSize="26" Foreground="White" FontWeight="Bold"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Grid>
                     <DockPanel Margin="1,13,0,8">
                         <TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" Margin="0,3,7,0" Foreground="{DynamicResource UiMuted}"/>
-                        <TextBlock Text="Display only. Select a pack for details." Foreground="{DynamicResource UiSecondary}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PackGuide" Text="Display only. Select a pack for details." Foreground="{DynamicResource UiSecondary}" TextWrapping="Wrap"/>
                     </DockPanel>
                     <UniformGrid x:Name="Offers" Columns="2" Margin="-4,0"/>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" x:Name="Presets" Margin="0,16,0,0">
-                    <Button x:Name="Ten" Content="10" Style="{StaticResource Step}"/>
-                    <Button x:Name="Hundred" Content="100" Margin="8,0,0,0" Style="{StaticResource Step}"/>
-                </StackPanel>
-                <TextBlock x:Name="Feedback" Margin="0,12,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
+                <Border x:Name="UnlimitedPanel" Padding="10,7,10,0">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsChecked,ElementName=OfflineOptions}" Value="True"/>
+                                        <Condition Binding="{Binding Visibility,ElementName=OfflineOptions}" Value="Visible"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <DockPanel>
+                        <Button x:Name="Infinite" DockPanel.Dock="Right" Style="{StaticResource Step}" Margin="12,0,0,0"
+                                Padding="13,4" VerticalAlignment="Center" AutomationProperties.Name="Toggle infinite gems"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Infinite gems" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="UnlimitedGuide" Foreground="{DynamicResource UiMuted}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <TextBlock x:Name="Feedback" Margin="0,8,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource Status}">
                             <Style.Triggers>

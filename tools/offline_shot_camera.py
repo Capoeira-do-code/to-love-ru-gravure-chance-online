@@ -1,4 +1,4 @@
-"""Stage optional continuous horizontal Shot rotation from the verified Offline cache."""
+"""Stage continuous rotation or free camera controls from the verified Offline cache."""
 
 import argparse
 from hashlib import sha256
@@ -27,15 +27,24 @@ _CONTINUOUS = bytes.fromhex(
     "f30f58dd f30f58dd f30f58dd"
 )
 
+# A moving two-finger midpoint already pans the Shot camera in view space.
+# Basic Shot then snaps its focus back towards the model every frame. Take
+# the existing no-recenter branch (jbe -> nop; jmp) after loading the normal
+# distance ceiling. Pro Shot already keeps its focus. Neither mode changes
+# CameraUpdate's scene collisions, the pitch limits, tutorial gate or Reset.
+_RECENTER = 0x186364
+_BASIC = bytes.fromhex("0f86 96fdffff")
+_KEEP_FOCUS = bytes.fromhex("90e9 96fdffff")
+
 
 def prepare(state_root: Path, *, english: bool = False, animate_home: bool = False,
-            include_training_events: bool = False) -> Path:
+            include_training_events: bool = False, pan: bool = False) -> Path:
     """Keep the original library intact for the next launch with the switch off."""
     state = state_root.resolve()
     if state.is_relative_to(PROJECT):
         raise ValueError("Shot rotation requires an external localization directory.")
     release, stock_hash, english_hash = GAMEPLAY[animate_home, include_training_events]
-    base = state / "localization" / release / "retake-stats-v1" / "shop-entry-v7"
+    base = state / "localization" / release / "retake-stats-v1" / "shop-entry-v8"
     edition = "english" if english else "stock"
     source = base / edition / "libspsys.so"
     if source.resolve(strict=True) != source or not source.is_file():
@@ -43,11 +52,18 @@ def prepare(state_root: Path, *, english: bool = False, animate_home: bool = Fal
     data = source.read_bytes()
     if sha256(data).hexdigest() != (english_hash if english else stock_hash):
         raise ValueError("Unexpected Offline gameplay release.")
-    end = _YAW + len(_ORIGINAL)
-    if len(_ORIGINAL) != len(_CONTINUOUS) or data[_YAW:end] != _ORIGINAL:
-        raise ValueError("Unexpected Shot camera instructions.")
-    output = directory(base / "shot-rotation-v1" / edition) / source.name
-    write_file(output, data[:_YAW] + _CONTINUOUS + data[end:], preserve=True)
+    edits = [(_YAW, _ORIGINAL, _CONTINUOUS)]
+    if pan:
+        edits.append((_RECENTER, _BASIC, _KEEP_FOCUS))
+    patched = bytearray(data)
+    for offset, original, replacement in edits:
+        end = offset + len(original)
+        if len(original) != len(replacement) or data[offset:end] != original:
+            raise ValueError("Unexpected Shot camera instructions.")
+        patched[offset:end] = replacement
+    variant = "shot-pan-v1" if pan else "shot-rotation-v1"
+    output = directory(base / variant / edition) / source.name
+    write_file(output, bytes(patched), preserve=True)
     return output
 
 
@@ -57,6 +73,7 @@ if __name__ == "__main__":
     parser.add_argument("--english", action="store_true")
     parser.add_argument("--animate-home", action="store_true")
     parser.add_argument("--include-training-events", action="store_true")
+    parser.add_argument("--pan", action="store_true", help="Include free panning with 360-degree rotation.")
     try:
         prepare(**vars(parser.parse_args()))
     except (OSError, ValueError) as error:
